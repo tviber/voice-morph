@@ -38,8 +38,23 @@ jobs:
       - name: Install Windows packager
         if: matrix.name == 'Windows'
         run: sudo apt-get update -qq && sudo apt-get install -y nsis
+      - name: Check MyGo versions, bindings and tests
+        if: matrix.name == 'Linux'
+        run: |
+          test "$(go list -m -f '{{.Version}}' github.com/egoist/mygo)" = "v$(bun -p 'require("./package.json").dependencies["mygo-runtime"]')"
+          bun run generate
+          git diff --exit-code -- locales/catalog_gen.go src/mygo.ts src/locales.ts
+          go tool mygo vet .
+          go test ./...
+          bun test
       - name: Build installers
-        run: go run -mod=mod github.com/egoist/mygo/cmd/mygo build -platform '${{ matrix.targets }}'
+        run: bun run build -platform '${{ matrix.targets }}'
+      - name: Smoke-test the Linux desktop shell
+        if: matrix.name == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth x11-utils libgtk-4-1 libwebkitgtk-6.0-4
+          xvfb-run -a bash test/native-linux.sh build/linux-amd64/voicemorph
       - name: Check and stage installers
         shell: bash
         run: |

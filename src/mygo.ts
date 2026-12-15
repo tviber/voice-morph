@@ -86,7 +86,7 @@ export const Morpher = {
    */
   processChunk: bind<[number, number, string], string>("Morpher.ProcessChunk", (streamID: number, seq: number, pcm: string) => [streamID, seq, pcm]),
   /** ProcessFile morphs a whole WAV clip offline and returns a 48 kHz WAV. */
-  processFile: bind<[string, Channel<string>], FileResult>("Morpher.ProcessFile", (wavB64: string, chunks: Channel<string>) => [wavB64, chunks]),
+  processFile: bind<[string, Params, Channel<string>], FileResult>("Morpher.ProcessFile", (wavB64: string, params: Params, chunks: Channel<string>) => [wavB64, params, chunks]),
   /**
    * ResetStream begins a monitor epoch: the engine's streaming state is
    * rebuilt and the returned base defines the stream IDs the monitor's

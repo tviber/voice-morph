@@ -13,7 +13,7 @@ export interface Bridge {
   setParams(p: Params): Promise<void>;
   applyPreset(id: string): Promise<Params>;
   processChunk(streamID: number, seq: number, pcmB64: string): Promise<string>;
-  processFile(wavB64: string, chunks: import("mygo-runtime").Channel<string>): Promise<FileResult>;
+  processFile(wavB64: string, params: Params, chunks: import("mygo-runtime").Channel<string>): Promise<FileResult>;
   /** issues a new monitor epoch; resolves to that epoch's stream-ID base */
   resetStream(): Promise<number>;
 }
@@ -25,7 +25,7 @@ const real: Bridge = {
   setParams: (p) => Morpher.setParams(p),
   applyPreset: (id) => Morpher.applyPreset(id),
   processChunk: (streamID, seq, pcm) => Morpher.processChunk(streamID, seq, pcm),
-  processFile: (wav, chunks) => Morpher.processFile(wav, chunks),
+  processFile: (wav, params, chunks) => Morpher.processFile(wav, params, chunks),
   resetStream: () => Morpher.resetStream(),
 };
 

@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/binary"
 	"math"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -320,5 +322,34 @@ func TestProcessChunkBadPayloadDoesNotConsumeSeq(t *testing.T) {
 	b, bIn := constBlock(0.10)
 	if got := mustChunk(t, m, s, 1, b); !slices.Equal(got, ref.Process(bIn)) {
 		t.Fatal("seq 1 output diverges after the bad payload")
+	}
+}
+
+func TestFileSnapshots(t *testing.T) {
+	raw, err := os.ReadFile("testdata/cmu-arctic-aew-a0004.wav")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pcm, sr, err := engine.DecodeWAV(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := resampleTo(pcm, sr, engine.SampleRate)
+	for _, preset := range engine.Presets[1:3] {
+		t.Run(preset.ID, func(t *testing.T) {
+			var got []byte
+			meta, err := processFile(context.Background(), base64.StdEncoding.EncodeToString(raw), preset.Params, func(part []byte) error {
+				got = append(got, part...)
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ref := engine.New()
+			ref.SetParams(preset.Params)
+			if meta.InHz != sr || meta.OutHz != engine.SampleRate || !slices.Equal(got, engine.EncodeWAV(ref.Render(want), engine.SampleRate)) {
+				t.Fatal("file rendering differs from the captured parameters")
+			}
+		})
 	}
 }

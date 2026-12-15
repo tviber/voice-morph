@@ -14,9 +14,19 @@ VoiceMorph 单独向虚拟设备写入处理后的双声道音频，系统输出
 
 录课可以从 **温暖讲堂**（长课）、**清晰演示**（操作解说）、**沉稳旁白**（后期讲解）或 **轻松对谈**（问答）开始。这四套预设跟随说话人的音域，轻调音高、共振峰和均衡。熟悉你的人仍可能通过口音、语调或用词认出你。
 
+## 用同一句话比较两套参数
+
+1. 停止监听，选一套预设，把 **30 秒以内**的录音拖进「文件变声」。第一次生成的版本是 A。
+2. 调整参数或改选预设，点「用当前参数生成 B」。播放时切换原声、A 和 B，会从同一位置继续听。再次生成只替换 B。
+3. 选中喜欢的版本，点「应用 A 的参数」或「应用 B 的参数」，可将音高、语音模式和两级 EQ 等设置带回监听。下载的是所选版本的 48 kHz 单声道 WAV。
+
+「试听时匹配音量」默认开启，只把较响的版本衰减到最低非静音 RMS，便于比较音色，不影响下载内容和监听参数。原声指转换为 48 kHz 单声道后的输入。换文件、清除或退出会丢弃本次对比，不会保存录音或上传。超过 30 秒的文件仍可单次变声和下载。为避免干扰实时音频，文件处理和监听不能同时启动。
+
 ## 下载和许可
 
 [GitHub Releases](https://github.com/tviber/voice-morph/releases) 提供 macOS 通用 DMG、Windows 安装程序，以及 Linux 的 DEB、RPM 和 tar.gz。Windows 和 Linux 均支持 x64 与 ARM64。每个版本附带 `SHA256SUMS`。当前自动构建的 macOS 包使用 ad-hoc 签名，Windows 包未签名。源码可查阅和自用修改，允许使用软件制作收费课程和商业视频；再分发软件、转售或托管服务需要书面授权。完整条款见 [LICENSE](LICENSE)。
+
+Linux 桌面版升级到 MyGo 1.0 后需要 **GTK ≥ 4.14 和 WebKitGTK 6.0**，只有 GTK 3 或 WebKitGTK 4.1 的系统无法启动。建议用系统包管理器安装 DEB 或 RPM，让它一并安装依赖。如果选用 tar.gz，请先安装运行库：Ubuntu 24.04 / Debian 13 上为 `libgtk-4-1`、`libwebkitgtk-6.0-4`；Fedora 上为 `gtk4`、`webkitgtk6.0`。
 
 ## MorphVOX Pro 的调参模型（分析）
 
@@ -91,10 +101,10 @@ mygo.config.ts     macOS 打包配置（universal = intel + Apple Silicon）
 
 ## 构建 macOS 版（Intel + M 芯片通用包）
 
-前置：Go ≥ 1.27.3、Bun。MyGo Go 库、CLI 和前端 runtime 均固定在 0.10.0。在 Mac 上：
+前置：Go ≥ 1.27.3、Bun。MyGo 使用 1.0.0-beta.13。Go 库和 CLI（`go tool mygo`）共用 `go.mod` 的版本，升级时同步更新 `package.json` 中的 `mygo-runtime`。在 Mac 上：
 
 ```bash
-bun install
+bun install --frozen-lockfile
 bun run generate                   # 生成 src/mygo.ts、src/locales.ts 和 Go 语言目录
 bun run build:web                  # 前端 → dist/
 bun run build -platform darwin/universal
@@ -109,7 +119,7 @@ bun run build -platform darwin/universal
 bun run dev:web                 # vite dev server，浏览器打开即看 UI（mock 引擎）
 bun run typecheck               # tsc
 CGO_ENABLED=0 go test ./...     # 引擎 + 评测单测（音高/PSOLA/共振峰/EQ/WAV/指标）
-go run github.com/egoist/mygo/cmd/mygo vet .
+go tool mygo vet .
 bun test                        # 前端流式队列 / monitor 生命周期测试
 ```
 

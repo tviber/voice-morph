@@ -1,6 +1,4 @@
-import { defineConfig } from "mygo-cli";
-
-export default defineConfig({
+export default {
   name: "VoiceMorph",
   identifier: "dev.tinyviber.voicemorph",
   version: "0.1.0-beta.1",
@@ -31,4 +29,4 @@ export default defineConfig({
       CFBundleDisplayName: "VoiceMorph 变声工坊",
     },
   },
-});
+};

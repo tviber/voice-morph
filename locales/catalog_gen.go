@@ -36,7 +36,9 @@ func In(locale string) Messages { return Messages{locale} }
 
 // BrandSub says "Go 变声器 · 变声工坊"
 // in the language the app shows.
-func BrandSub() string { return In(i18n.Locale()).BrandSub() }
+func BrandSub() string {
+	return i18n.Say(func(l string) string { return In(l).BrandSub() })
+}
 
 // BrandSub says "Go 变声器 · 变声工坊"
 // in the language of msgs.
@@ -46,7 +48,9 @@ func (msgs Messages) BrandSub() string {
 
 // PresetsTitle says "声音预设"
 // in the language the app shows.
-func PresetsTitle() string { return In(i18n.Locale()).PresetsTitle() }
+func PresetsTitle() string {
+	return i18n.Say(func(l string) string { return In(l).PresetsTitle() })
+}
 
 // PresetsTitle says "声音预设"
 // in the language of msgs.
@@ -56,7 +60,9 @@ func (msgs Messages) PresetsTitle() string {
 
 // LiveTitle says "实时变声"
 // in the language the app shows.
-func LiveTitle() string { return In(i18n.Locale()).LiveTitle() }
+func LiveTitle() string {
+	return i18n.Say(func(l string) string { return In(l).LiveTitle() })
+}
 
 // LiveTitle says "实时变声"
 // in the language of msgs.
@@ -66,7 +72,9 @@ func (msgs Messages) LiveTitle() string {
 
 // LiveSub says "麦克风 → Go 引擎 → 监听"
 // in the language the app shows.
-func LiveSub() string { return In(i18n.Locale()).LiveSub() }
+func LiveSub() string {
+	return i18n.Say(func(l string) string { return In(l).LiveSub() })
+}
 
 // LiveSub says "麦克风 → Go 引擎 → 监听"
 // in the language of msgs.
@@ -76,7 +84,9 @@ func (msgs Messages) LiveSub() string {
 
 // BypassTip says "对比原声"
 // in the language the app shows.
-func BypassTip() string { return In(i18n.Locale()).BypassTip() }
+func BypassTip() string {
+	return i18n.Say(func(l string) string { return In(l).BypassTip() })
+}
 
 // BypassTip says "对比原声"
 // in the language of msgs.
@@ -86,7 +96,9 @@ func (msgs Messages) BypassTip() string {
 
 // Bypass says "旁通原声"
 // in the language the app shows.
-func Bypass() string { return In(i18n.Locale()).Bypass() }
+func Bypass() string {
+	return i18n.Say(func(l string) string { return In(l).Bypass() })
+}
 
 // Bypass says "旁通原声"
 // in the language of msgs.
@@ -96,7 +108,9 @@ func (msgs Messages) Bypass() string {
 
 // Bypassing says "正在旁通"
 // in the language the app shows.
-func Bypassing() string { return In(i18n.Locale()).Bypassing() }
+func Bypassing() string {
+	return i18n.Say(func(l string) string { return In(l).Bypassing() })
+}
 
 // Bypassing says "正在旁通"
 // in the language of msgs.
@@ -106,7 +120,9 @@ func (msgs Messages) Bypassing() string {
 
 // MonitorStart says "开始监听"
 // in the language the app shows.
-func MonitorStart() string { return In(i18n.Locale()).MonitorStart() }
+func MonitorStart() string {
+	return i18n.Say(func(l string) string { return In(l).MonitorStart() })
+}
 
 // MonitorStart says "开始监听"
 // in the language of msgs.
@@ -116,7 +132,9 @@ func (msgs Messages) MonitorStart() string {
 
 // MonitorStarting says "启动中…"
 // in the language the app shows.
-func MonitorStarting() string { return In(i18n.Locale()).MonitorStarting() }
+func MonitorStarting() string {
+	return i18n.Say(func(l string) string { return In(l).MonitorStarting() })
+}
 
 // MonitorStarting says "启动中…"
 // in the language of msgs.
@@ -126,7 +144,9 @@ func (msgs Messages) MonitorStarting() string {
 
 // MonitorStop says "停止监听"
 // in the language the app shows.
-func MonitorStop() string { return In(i18n.Locale()).MonitorStop() }
+func MonitorStop() string {
+	return i18n.Say(func(l string) string { return In(l).MonitorStop() })
+}
 
 // MonitorStop says "停止监听"
 // in the language of msgs.
@@ -136,7 +156,9 @@ func (msgs Messages) MonitorStop() string {
 
 // MicOff says "麦克风未开启"
 // in the language the app shows.
-func MicOff() string { return In(i18n.Locale()).MicOff() }
+func MicOff() string {
+	return i18n.Say(func(l string) string { return In(l).MicOff() })
+}
 
 // MicOff says "麦克风未开启"
 // in the language of msgs.
@@ -146,7 +168,9 @@ func (msgs Messages) MicOff() string {
 
 // MicOn says "监听中 — 说话试试"
 // in the language the app shows.
-func MicOn() string { return In(i18n.Locale()).MicOn() }
+func MicOn() string {
+	return i18n.Say(func(l string) string { return In(l).MicOn() })
+}
 
 // MicOn says "监听中 — 说话试试"
 // in the language of msgs.
@@ -156,7 +180,9 @@ func (msgs Messages) MicOn() string {
 
 // MicMock says "浏览器预览：音频原样返回（无 Go 引擎）"
 // in the language the app shows.
-func MicMock() string { return In(i18n.Locale()).MicMock() }
+func MicMock() string {
+	return i18n.Say(func(l string) string { return In(l).MicMock() })
+}
 
 // MicMock says "浏览器预览：音频原样返回（无 Go 引擎）"
 // in the language of msgs.
@@ -166,7 +192,9 @@ func (msgs Messages) MicMock() string {
 
 // MicError says "麦克风不可用：{reason}"
 // in the language the app shows.
-func MicError(reason string) string { return In(i18n.Locale()).MicError(reason) }
+func MicError(reason string) string {
+	return i18n.Say(func(l string) string { return In(l).MicError(reason) })
+}
 
 // MicError says "麦克风不可用：{reason}"
 // in the language of msgs.
@@ -176,7 +204,9 @@ func (msgs Messages) MicError(reason string) string {
 
 // Signal says "信号"
 // in the language the app shows.
-func Signal() string { return In(i18n.Locale()).Signal() }
+func Signal() string {
+	return i18n.Say(func(l string) string { return In(l).Signal() })
+}
 
 // Signal says "信号"
 // in the language of msgs.
@@ -186,7 +216,9 @@ func (msgs Messages) Signal() string {
 
 // Input says "输入"
 // in the language the app shows.
-func Input() string { return In(i18n.Locale()).Input() }
+func Input() string {
+	return i18n.Say(func(l string) string { return In(l).Input() })
+}
 
 // Input says "输入"
 // in the language of msgs.
@@ -196,7 +228,9 @@ func (msgs Messages) Input() string {
 
 // Output says "输出"
 // in the language the app shows.
-func Output() string { return In(i18n.Locale()).Output() }
+func Output() string {
+	return i18n.Say(func(l string) string { return In(l).Output() })
+}
 
 // Output says "输出"
 // in the language of msgs.
@@ -206,7 +240,9 @@ func (msgs Messages) Output() string {
 
 // RouteLabel says "输出到"
 // in the language the app shows.
-func RouteLabel() string { return In(i18n.Locale()).RouteLabel() }
+func RouteLabel() string {
+	return i18n.Say(func(l string) string { return In(l).RouteLabel() })
+}
 
 // RouteLabel says "输出到"
 // in the language of msgs.
@@ -216,7 +252,9 @@ func (msgs Messages) RouteLabel() string {
 
 // RouteLocal says "耳机或扬声器"
 // in the language the app shows.
-func RouteLocal() string { return In(i18n.Locale()).RouteLocal() }
+func RouteLocal() string {
+	return i18n.Say(func(l string) string { return In(l).RouteLocal() })
+}
 
 // RouteLocal says "耳机或扬声器"
 // in the language of msgs.
@@ -226,7 +264,9 @@ func (msgs Messages) RouteLocal() string {
 
 // RouteHelp says "将系统输入设为实体麦克风，在 OBS、screenframes 或会议软件中选择 BlackHole 2ch 作为麦克风。"
 // in the language the app shows.
-func RouteHelp() string { return In(i18n.Locale()).RouteHelp() }
+func RouteHelp() string {
+	return i18n.Say(func(l string) string { return In(l).RouteHelp() })
+}
 
 // RouteHelp says "将系统输入设为实体麦克风，在 OBS、screenframes 或会议软件中选择 BlackHole 2ch 作为麦克风。"
 // in the language of msgs.
@@ -236,7 +276,9 @@ func (msgs Messages) RouteHelp() string {
 
 // RouteInstall says "获取 BlackHole 2ch"
 // in the language the app shows.
-func RouteInstall() string { return In(i18n.Locale()).RouteInstall() }
+func RouteInstall() string {
+	return i18n.Say(func(l string) string { return In(l).RouteInstall() })
+}
 
 // RouteInstall says "获取 BlackHole 2ch"
 // in the language of msgs.
@@ -246,7 +288,9 @@ func (msgs Messages) RouteInstall() string {
 
 // RouteActive says "正在向 BlackHole 2ch 输出"
 // in the language the app shows.
-func RouteActive() string { return In(i18n.Locale()).RouteActive() }
+func RouteActive() string {
+	return i18n.Say(func(l string) string { return In(l).RouteActive() })
+}
 
 // RouteActive says "正在向 BlackHole 2ch 输出"
 // in the language of msgs.
@@ -256,7 +300,9 @@ func (msgs Messages) RouteActive() string {
 
 // RouteFailed says "无法输出到 BlackHole 2ch。请确认已安装 2ch 驱动，然后重新启动监听。"
 // in the language the app shows.
-func RouteFailed() string { return In(i18n.Locale()).RouteFailed() }
+func RouteFailed() string {
+	return i18n.Say(func(l string) string { return In(l).RouteFailed() })
+}
 
 // RouteFailed says "无法输出到 BlackHole 2ch。请确认已安装 2ch 驱动，然后重新启动监听。"
 // in the language of msgs.
@@ -266,7 +312,9 @@ func (msgs Messages) RouteFailed() string {
 
 // RouteFeedback says "请先在 macOS 声音设置中选择实体麦克风作为输入。"
 // in the language the app shows.
-func RouteFeedback() string { return In(i18n.Locale()).RouteFeedback() }
+func RouteFeedback() string {
+	return i18n.Say(func(l string) string { return In(l).RouteFeedback() })
+}
 
 // RouteFeedback says "请先在 macOS 声音设置中选择实体麦克风作为输入。"
 // in the language of msgs.
@@ -276,7 +324,9 @@ func (msgs Messages) RouteFeedback() string {
 
 // Latency says "引擎延迟 ~{ms}ms"
 // in the language the app shows.
-func Latency(ms string) string { return In(i18n.Locale()).Latency(ms) }
+func Latency(ms string) string {
+	return i18n.Say(func(l string) string { return In(l).Latency(ms) })
+}
 
 // Latency says "引擎延迟 ~{ms}ms"
 // in the language of msgs.
@@ -286,7 +336,9 @@ func (msgs Messages) Latency(ms string) string {
 
 // Tweak says "调参面板"
 // in the language the app shows.
-func Tweak() string { return In(i18n.Locale()).Tweak() }
+func Tweak() string {
+	return i18n.Say(func(l string) string { return In(l).Tweak() })
+}
 
 // Tweak says "调参面板"
 // in the language of msgs.
@@ -296,7 +348,9 @@ func (msgs Messages) Tweak() string {
 
 // Reset says "重置"
 // in the language the app shows.
-func Reset() string { return In(i18n.Locale()).Reset() }
+func Reset() string {
+	return i18n.Say(func(l string) string { return In(l).Reset() })
+}
 
 // Reset says "重置"
 // in the language of msgs.
@@ -306,7 +360,9 @@ func (msgs Messages) Reset() string {
 
 // SpeechMode says "语音模式"
 // in the language the app shows.
-func SpeechMode() string { return In(i18n.Locale()).SpeechMode() }
+func SpeechMode() string {
+	return i18n.Say(func(l string) string { return In(l).SpeechMode() })
+}
 
 // SpeechMode says "语音模式"
 // in the language of msgs.
@@ -316,7 +372,9 @@ func (msgs Messages) SpeechMode() string {
 
 // SpeechOn says "已开启，适合说话。"
 // in the language the app shows.
-func SpeechOn() string { return In(i18n.Locale()).SpeechOn() }
+func SpeechOn() string {
+	return i18n.Say(func(l string) string { return In(l).SpeechOn() })
+}
 
 // SpeechOn says "已开启，适合说话。"
 // in the language of msgs.
@@ -326,7 +384,9 @@ func (msgs Messages) SpeechOn() string {
 
 // SpeechOff says "开启后可调语调与音高中心。"
 // in the language the app shows.
-func SpeechOff() string { return In(i18n.Locale()).SpeechOff() }
+func SpeechOff() string {
+	return i18n.Say(func(l string) string { return In(l).SpeechOff() })
+}
 
 // SpeechOff says "开启后可调语调与音高中心。"
 // in the language of msgs.
@@ -336,7 +396,9 @@ func (msgs Messages) SpeechOff() string {
 
 // SpeechControls says "语音模式调节"
 // in the language the app shows.
-func SpeechControls() string { return In(i18n.Locale()).SpeechControls() }
+func SpeechControls() string {
+	return i18n.Say(func(l string) string { return In(l).SpeechControls() })
+}
 
 // SpeechControls says "语音模式调节"
 // in the language of msgs.
@@ -346,7 +408,9 @@ func (msgs Messages) SpeechControls() string {
 
 // Pitch says "音高"
 // in the language the app shows.
-func Pitch() string { return In(i18n.Locale()).Pitch() }
+func Pitch() string {
+	return i18n.Say(func(l string) string { return In(l).Pitch() })
+}
 
 // Pitch says "音高"
 // in the language of msgs.
@@ -356,7 +420,9 @@ func (msgs Messages) Pitch() string {
 
 // Timbre says "音色"
 // in the language the app shows.
-func Timbre() string { return In(i18n.Locale()).Timbre() }
+func Timbre() string {
+	return i18n.Say(func(l string) string { return In(l).Timbre() })
+}
 
 // Timbre says "音色"
 // in the language of msgs.
@@ -366,7 +432,9 @@ func (msgs Messages) Timbre() string {
 
 // Strength says "强度"
 // in the language the app shows.
-func Strength() string { return In(i18n.Locale()).Strength() }
+func Strength() string {
+	return i18n.Say(func(l string) string { return In(l).Strength() })
+}
 
 // Strength says "强度"
 // in the language of msgs.
@@ -376,7 +444,9 @@ func (msgs Messages) Strength() string {
 
 // Low says "低沉"
 // in the language the app shows.
-func Low() string { return In(i18n.Locale()).Low() }
+func Low() string {
+	return i18n.Say(func(l string) string { return In(l).Low() })
+}
 
 // Low says "低沉"
 // in the language of msgs.
@@ -386,7 +456,9 @@ func (msgs Messages) Low() string {
 
 // Normal says "原声"
 // in the language the app shows.
-func Normal() string { return In(i18n.Locale()).Normal() }
+func Normal() string {
+	return i18n.Say(func(l string) string { return In(l).Normal() })
+}
 
 // Normal says "原声"
 // in the language of msgs.
@@ -396,7 +468,9 @@ func (msgs Messages) Normal() string {
 
 // HighThin says "尖细"
 // in the language the app shows.
-func HighThin() string { return In(i18n.Locale()).HighThin() }
+func HighThin() string {
+	return i18n.Say(func(l string) string { return In(l).HighThin() })
+}
 
 // HighThin says "尖细"
 // in the language of msgs.
@@ -406,7 +480,9 @@ func (msgs Messages) HighThin() string {
 
 // Giant says "巨人"
 // in the language the app shows.
-func Giant() string { return In(i18n.Locale()).Giant() }
+func Giant() string {
+	return i18n.Say(func(l string) string { return In(l).Giant() })
+}
 
 // Giant says "巨人"
 // in the language of msgs.
@@ -416,7 +492,9 @@ func (msgs Messages) Giant() string {
 
 // Child says "小孩"
 // in the language the app shows.
-func Child() string { return In(i18n.Locale()).Child() }
+func Child() string {
+	return i18n.Say(func(l string) string { return In(l).Child() })
+}
 
 // Child says "小孩"
 // in the language of msgs.
@@ -426,7 +504,9 @@ func (msgs Messages) Child() string {
 
 // FormantShift says "共振峰偏移"
 // in the language the app shows.
-func FormantShift() string { return In(i18n.Locale()).FormantShift() }
+func FormantShift() string {
+	return i18n.Say(func(l string) string { return In(l).FormantShift() })
+}
 
 // FormantShift says "共振峰偏移"
 // in the language of msgs.
@@ -436,7 +516,9 @@ func (msgs Messages) FormantShift() string {
 
 // StrengthNote says "音色偏移强度（非干湿比）"
 // in the language the app shows.
-func StrengthNote() string { return In(i18n.Locale()).StrengthNote() }
+func StrengthNote() string {
+	return i18n.Say(func(l string) string { return In(l).StrengthNote() })
+}
 
 // StrengthNote says "音色偏移强度（非干湿比）"
 // in the language of msgs.
@@ -446,7 +528,9 @@ func (msgs Messages) StrengthNote() string {
 
 // PitchRange says "语调幅度"
 // in the language the app shows.
-func PitchRange() string { return In(i18n.Locale()).PitchRange() }
+func PitchRange() string {
+	return i18n.Say(func(l string) string { return In(l).PitchRange() })
+}
 
 // PitchRange says "语调幅度"
 // in the language of msgs.
@@ -456,7 +540,9 @@ func (msgs Messages) PitchRange() string {
 
 // Steady says "平稳"
 // in the language the app shows.
-func Steady() string { return In(i18n.Locale()).Steady() }
+func Steady() string {
+	return i18n.Say(func(l string) string { return In(l).Steady() })
+}
 
 // Steady says "平稳"
 // in the language of msgs.
@@ -466,7 +552,9 @@ func (msgs Messages) Steady() string {
 
 // Natural says "自然"
 // in the language the app shows.
-func Natural() string { return In(i18n.Locale()).Natural() }
+func Natural() string {
+	return i18n.Say(func(l string) string { return In(l).Natural() })
+}
 
 // Natural says "自然"
 // in the language of msgs.
@@ -476,7 +564,9 @@ func (msgs Messages) Natural() string {
 
 // Expressive says "丰富"
 // in the language the app shows.
-func Expressive() string { return In(i18n.Locale()).Expressive() }
+func Expressive() string {
+	return i18n.Say(func(l string) string { return In(l).Expressive() })
+}
 
 // Expressive says "丰富"
 // in the language of msgs.
@@ -486,7 +576,9 @@ func (msgs Messages) Expressive() string {
 
 // PitchRangeNote says "控制说话时的音高起伏"
 // in the language the app shows.
-func PitchRangeNote() string { return In(i18n.Locale()).PitchRangeNote() }
+func PitchRangeNote() string {
+	return i18n.Say(func(l string) string { return In(l).PitchRangeNote() })
+}
 
 // PitchRangeNote says "控制说话时的音高起伏"
 // in the language of msgs.
@@ -496,7 +588,9 @@ func (msgs Messages) PitchRangeNote() string {
 
 // TargetF0 says "目标音高中心"
 // in the language the app shows.
-func TargetF0() string { return In(i18n.Locale()).TargetF0() }
+func TargetF0() string {
+	return i18n.Say(func(l string) string { return In(l).TargetF0() })
+}
 
 // TargetF0 says "目标音高中心"
 // in the language of msgs.
@@ -506,7 +600,9 @@ func (msgs Messages) TargetF0() string {
 
 // Auto says "自动"
 // in the language the app shows.
-func Auto() string { return In(i18n.Locale()).Auto() }
+func Auto() string {
+	return i18n.Say(func(l string) string { return In(l).Auto() })
+}
 
 // Auto says "自动"
 // in the language of msgs.
@@ -516,7 +612,9 @@ func (msgs Messages) Auto() string {
 
 // TargetF0Note says "自动跟随原声音高中心；设置后仍叠加音高调节"
 // in the language the app shows.
-func TargetF0Note() string { return In(i18n.Locale()).TargetF0Note() }
+func TargetF0Note() string {
+	return i18n.Say(func(l string) string { return In(l).TargetF0Note() })
+}
 
 // TargetF0Note says "自动跟随原声音高中心；设置后仍叠加音高调节"
 // in the language of msgs.
@@ -526,7 +624,9 @@ func (msgs Messages) TargetF0Note() string {
 
 // FormantShape says "共振峰形状"
 // in the language the app shows.
-func FormantShape() string { return In(i18n.Locale()).FormantShape() }
+func FormantShape() string {
+	return i18n.Say(func(l string) string { return In(l).FormantShape() })
+}
 
 // FormantShape says "共振峰形状"
 // in the language of msgs.
@@ -536,7 +636,9 @@ func (msgs Messages) FormantShape() string {
 
 // Thick says "厚实"
 // in the language the app shows.
-func Thick() string { return In(i18n.Locale()).Thick() }
+func Thick() string {
+	return i18n.Say(func(l string) string { return In(l).Thick() })
+}
 
 // Thick says "厚实"
 // in the language of msgs.
@@ -546,7 +648,9 @@ func (msgs Messages) Thick() string {
 
 // Bright says "明亮"
 // in the language the app shows.
-func Bright() string { return In(i18n.Locale()).Bright() }
+func Bright() string {
+	return i18n.Say(func(l string) string { return In(l).Bright() })
+}
 
 // Bright says "明亮"
 // in the language of msgs.
@@ -556,7 +660,9 @@ func (msgs Messages) Bright() string {
 
 // FormantShapeNote says "调整音色的厚实与明亮感"
 // in the language the app shows.
-func FormantShapeNote() string { return In(i18n.Locale()).FormantShapeNote() }
+func FormantShapeNote() string {
+	return i18n.Say(func(l string) string { return In(l).FormantShapeNote() })
+}
 
 // FormantShapeNote says "调整音色的厚实与明亮感"
 // in the language of msgs.
@@ -566,7 +672,9 @@ func (msgs Messages) FormantShapeNote() string {
 
 // Semitones says "{value} 半音"
 // in the language the app shows.
-func Semitones(value string) string { return In(i18n.Locale()).Semitones(value) }
+func Semitones(value string) string {
+	return i18n.Say(func(l string) string { return In(l).Semitones(value) })
+}
 
 // Semitones says "{value} 半音"
 // in the language of msgs.
@@ -576,7 +684,9 @@ func (msgs Messages) Semitones(value string) string {
 
 // EqTitle says "10 段均衡"
 // in the language the app shows.
-func EqTitle() string { return In(i18n.Locale()).EqTitle() }
+func EqTitle() string {
+	return i18n.Say(func(l string) string { return In(l).EqTitle() })
+}
 
 // EqTitle says "10 段均衡"
 // in the language of msgs.
@@ -586,7 +696,9 @@ func (msgs Messages) EqTitle() string {
 
 // Pre says "前级"
 // in the language the app shows.
-func Pre() string { return In(i18n.Locale()).Pre() }
+func Pre() string {
+	return i18n.Say(func(l string) string { return In(l).Pre() })
+}
 
 // Pre says "前级"
 // in the language of msgs.
@@ -596,7 +708,9 @@ func (msgs Messages) Pre() string {
 
 // Post says "后级"
 // in the language the app shows.
-func Post() string { return In(i18n.Locale()).Post() }
+func Post() string {
+	return i18n.Say(func(l string) string { return In(l).Post() })
+}
 
 // Post says "后级"
 // in the language of msgs.
@@ -606,7 +720,9 @@ func (msgs Messages) Post() string {
 
 // Flatten says "归零"
 // in the language the app shows.
-func Flatten() string { return In(i18n.Locale()).Flatten() }
+func Flatten() string {
+	return i18n.Say(func(l string) string { return In(l).Flatten() })
+}
 
 // Flatten says "归零"
 // in the language of msgs.
@@ -616,7 +732,9 @@ func (msgs Messages) Flatten() string {
 
 // RtTip says "排队≈发送队列+播放缓冲的延迟估计；丢块=积压丢弃或调用失败；超时=IPC …"
 // in the language the app shows.
-func RtTip() string { return In(i18n.Locale()).RtTip() }
+func RtTip() string {
+	return i18n.Say(func(l string) string { return In(l).RtTip() })
+}
 
 // RtTip says "排队≈发送队列+播放缓冲的延迟估计；丢块=积压丢弃或调用失败；超时=IPC …"
 // in the language of msgs.
@@ -627,7 +745,9 @@ func (msgs Messages) RtTip() string {
 // RtStats says "缓冲 {buffered}ms · 排队 {queue}ms · 欠载 {underruns} · 丢块 {dropped} · 溢出 {overruns} · 超时 {tim…"
 // in the language the app shows.
 func RtStats(buffered string, queue string, underruns string, dropped string, overruns string, timeouts string, resyncs string) string {
-	return In(i18n.Locale()).RtStats(buffered, queue, underruns, dropped, overruns, timeouts, resyncs)
+	return i18n.Say(func(l string) string {
+		return In(l).RtStats(buffered, queue, underruns, dropped, overruns, timeouts, resyncs)
+	})
 }
 
 // RtStats says "缓冲 {buffered}ms · 排队 {queue}ms · 欠载 {underruns} · 丢块 {dropped} · 溢出 {overruns} · 超时 {tim…"
@@ -638,7 +758,9 @@ func (msgs Messages) RtStats(buffered string, queue string, underruns string, dr
 
 // FileTitle says "文件变声"
 // in the language the app shows.
-func FileTitle() string { return In(i18n.Locale()).FileTitle() }
+func FileTitle() string {
+	return i18n.Say(func(l string) string { return In(l).FileTitle() })
+}
 
 // FileTitle says "文件变声"
 // in the language of msgs.
@@ -648,7 +770,9 @@ func (msgs Messages) FileTitle() string {
 
 // FileMeta says "音频输入 → 48 kHz WAV 输出"
 // in the language the app shows.
-func FileMeta() string { return In(i18n.Locale()).FileMeta() }
+func FileMeta() string {
+	return i18n.Say(func(l string) string { return In(l).FileMeta() })
+}
 
 // FileMeta says "音频输入 → 48 kHz WAV 输出"
 // in the language of msgs.
@@ -658,7 +782,9 @@ func (msgs Messages) FileMeta() string {
 
 // DropHint says "拖入音频文件，或点击选择"
 // in the language the app shows.
-func DropHint() string { return In(i18n.Locale()).DropHint() }
+func DropHint() string {
+	return i18n.Say(func(l string) string { return In(l).DropHint() })
+}
 
 // DropHint says "拖入音频文件，或点击选择"
 // in the language of msgs.
@@ -666,9 +792,143 @@ func (msgs Messages) DropHint() string {
 	return Catalog.Format(msgs.locale, "dropHint", nil)
 }
 
+// CompareHint says "30 秒以内的音频支持同段 A/B 试听"
+// in the language the app shows.
+func CompareHint() string {
+	return i18n.Say(func(l string) string { return In(l).CompareHint() })
+}
+
+// CompareHint says "30 秒以内的音频支持同段 A/B 试听"
+// in the language of msgs.
+func (msgs Messages) CompareHint() string {
+	return Catalog.Format(msgs.locale, "compareHint", nil)
+}
+
+// Original says "原声"
+// in the language the app shows.
+func Original() string {
+	return i18n.Say(func(l string) string { return In(l).Original() })
+}
+
+// Original says "原声"
+// in the language of msgs.
+func (msgs Messages) Original() string {
+	return Catalog.Format(msgs.locale, "original", nil)
+}
+
+// RenderB says "用当前参数生成 B"
+// in the language the app shows.
+func RenderB() string {
+	return i18n.Say(func(l string) string { return In(l).RenderB() })
+}
+
+// RenderB says "用当前参数生成 B"
+// in the language of msgs.
+func (msgs Messages) RenderB() string {
+	return Catalog.Format(msgs.locale, "renderB", nil)
+}
+
+// ReplaceB says "用当前参数替换 B"
+// in the language the app shows.
+func ReplaceB() string {
+	return i18n.Say(func(l string) string { return In(l).ReplaceB() })
+}
+
+// ReplaceB says "用当前参数替换 B"
+// in the language of msgs.
+func (msgs Messages) ReplaceB() string {
+	return Catalog.Format(msgs.locale, "replaceB", nil)
+}
+
+// MatchRms says "试听时匹配音量"
+// in the language the app shows.
+func MatchRms() string {
+	return i18n.Say(func(l string) string { return In(l).MatchRms() })
+}
+
+// MatchRms says "试听时匹配音量"
+// in the language of msgs.
+func (msgs Messages) MatchRms() string {
+	return Catalog.Format(msgs.locale, "matchRms", nil)
+}
+
+// ApplyTake says "应用 {take} 的参数"
+// in the language the app shows.
+func ApplyTake(take string) string {
+	return i18n.Say(func(l string) string { return In(l).ApplyTake(take) })
+}
+
+// ApplyTake says "应用 {take} 的参数"
+// in the language of msgs.
+func (msgs Messages) ApplyTake(take string) string {
+	return Catalog.Format(msgs.locale, "applyTake", map[string]any{"take": take})
+}
+
+// ClearFile says "清除"
+// in the language the app shows.
+func ClearFile() string {
+	return i18n.Say(func(l string) string { return In(l).ClearFile() })
+}
+
+// ClearFile says "清除"
+// in the language of msgs.
+func (msgs Messages) ClearFile() string {
+	return Catalog.Format(msgs.locale, "clearFile", nil)
+}
+
+// CustomVoice says "自定义"
+// in the language the app shows.
+func CustomVoice() string {
+	return i18n.Say(func(l string) string { return In(l).CustomVoice() })
+}
+
+// CustomVoice says "自定义"
+// in the language of msgs.
+func (msgs Messages) CustomVoice() string {
+	return Catalog.Format(msgs.locale, "customVoice", nil)
+}
+
+// Processing says "正在处理音频…"
+// in the language the app shows.
+func Processing() string {
+	return i18n.Say(func(l string) string { return In(l).Processing() })
+}
+
+// Processing says "正在处理音频…"
+// in the language of msgs.
+func (msgs Messages) Processing() string {
+	return Catalog.Format(msgs.locale, "processing", nil)
+}
+
+// StopToRender says "请先停止监听再处理文件。"
+// in the language the app shows.
+func StopToRender() string {
+	return i18n.Say(func(l string) string { return In(l).StopToRender() })
+}
+
+// StopToRender says "请先停止监听再处理文件。"
+// in the language of msgs.
+func (msgs Messages) StopToRender() string {
+	return Catalog.Format(msgs.locale, "stopToRender", nil)
+}
+
+// LongFile says "超过 30 秒，仅生成单个 WAV。"
+// in the language the app shows.
+func LongFile() string {
+	return i18n.Say(func(l string) string { return In(l).LongFile() })
+}
+
+// LongFile says "超过 30 秒，仅生成单个 WAV。"
+// in the language of msgs.
+func (msgs Messages) LongFile() string {
+	return Catalog.Format(msgs.locale, "longFile", nil)
+}
+
 // Download says "下载 WAV"
 // in the language the app shows.
-func Download() string { return In(i18n.Locale()).Download() }
+func Download() string {
+	return i18n.Say(func(l string) string { return In(l).Download() })
+}
 
 // Download says "下载 WAV"
 // in the language of msgs.
@@ -678,7 +938,9 @@ func (msgs Messages) Download() string {
 
 // FileDesktopOnly says "文件变声需要在 VoiceMorph 桌面版中运行"
 // in the language the app shows.
-func FileDesktopOnly() string { return In(i18n.Locale()).FileDesktopOnly() }
+func FileDesktopOnly() string {
+	return i18n.Say(func(l string) string { return In(l).FileDesktopOnly() })
+}
 
 // FileDesktopOnly says "文件变声需要在 VoiceMorph 桌面版中运行"
 // in the language of msgs.
@@ -688,7 +950,9 @@ func (msgs Messages) FileDesktopOnly() string {
 
 // FileEmpty says "引擎未返回音频"
 // in the language the app shows.
-func FileEmpty() string { return In(i18n.Locale()).FileEmpty() }
+func FileEmpty() string {
+	return i18n.Say(func(l string) string { return In(l).FileEmpty() })
+}
 
 // FileEmpty says "引擎未返回音频"
 // in the language of msgs.
@@ -699,7 +963,7 @@ func (msgs Messages) FileEmpty() string {
 // FileDone says "已处理 {seconds}s（{input}→{output} Hz）"
 // in the language the app shows.
 func FileDone(seconds string, input string, output string) string {
-	return In(i18n.Locale()).FileDone(seconds, input, output)
+	return i18n.Say(func(l string) string { return In(l).FileDone(seconds, input, output) })
 }
 
 // FileDone says "已处理 {seconds}s（{input}→{output} Hz）"
@@ -710,7 +974,9 @@ func (msgs Messages) FileDone(seconds string, input string, output string) strin
 
 // FileError says "处理失败：{reason}"
 // in the language the app shows.
-func FileError(reason string) string { return In(i18n.Locale()).FileError(reason) }
+func FileError(reason string) string {
+	return i18n.Say(func(l string) string { return In(l).FileError(reason) })
+}
 
 // FileError says "处理失败：{reason}"
 // in the language of msgs.
@@ -720,7 +986,9 @@ func (msgs Messages) FileError(reason string) string {
 
 // Experimental says "实验"
 // in the language the app shows.
-func Experimental() string { return In(i18n.Locale()).Experimental() }
+func Experimental() string {
+	return i18n.Say(func(l string) string { return In(l).Experimental() })
+}
 
 // Experimental says "实验"
 // in the language of msgs.

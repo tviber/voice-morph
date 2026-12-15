@@ -256,6 +256,50 @@ export interface Messages {
    */
   dropHint(): string;
   /**
+   * `30 秒以内的音频支持同段 A/B 试听`
+   */
+  compareHint(): string;
+  /**
+   * `原声`
+   */
+  original(): string;
+  /**
+   * `用当前参数生成 B`
+   */
+  renderB(): string;
+  /**
+   * `用当前参数替换 B`
+   */
+  replaceB(): string;
+  /**
+   * `试听时匹配音量`
+   */
+  matchRms(): string;
+  /**
+   * `应用 {take} 的参数`
+   */
+  applyTake(take: string): string;
+  /**
+   * `清除`
+   */
+  clearFile(): string;
+  /**
+   * `自定义`
+   */
+  customVoice(): string;
+  /**
+   * `正在处理音频…`
+   */
+  processing(): string;
+  /**
+   * `请先停止监听再处理文件。`
+   */
+  stopToRender(): string;
+  /**
+   * `超过 30 秒，仅生成单个 WAV。`
+   */
+  longFile(): string;
+  /**
    * `下载 WAV`
    */
   download(): string;
@@ -352,6 +396,17 @@ const catalog = createCatalog<Messages>({
     "fileTitle": [],
     "fileMeta": [],
     "dropHint": [],
+    "compareHint": [],
+    "original": [],
+    "renderB": [],
+    "replaceB": [],
+    "matchRms": [],
+    "applyTake": ["take"],
+    "clearFile": [],
+    "customVoice": [],
+    "processing": [],
+    "stopToRender": [],
+    "longFile": [],
     "download": [],
     "fileDesktopOnly": [],
     "fileEmpty": [],
@@ -424,6 +479,17 @@ const catalog = createCatalog<Messages>({
       "fileTitle": "文件变声",
       "fileMeta": "音频输入 → 48 kHz WAV 输出",
       "dropHint": "拖入音频文件，或点击选择",
+      "compareHint": "30 秒以内的音频支持同段 A/B 试听",
+      "original": "原声",
+      "renderB": "用当前参数生成 B",
+      "replaceB": "用当前参数替换 B",
+      "matchRms": "试听时匹配音量",
+      "applyTake": "应用 {take} 的参数",
+      "clearFile": "清除",
+      "customVoice": "自定义",
+      "processing": "正在处理音频…",
+      "stopToRender": "请先停止监听再处理文件。",
+      "longFile": "超过 30 秒，仅生成单个 WAV。",
       "download": "下载 WAV",
       "fileDesktopOnly": "文件变声需要在 VoiceMorph 桌面版中运行",
       "fileEmpty": "引擎未返回音频",
@@ -495,6 +561,17 @@ const catalog = createCatalog<Messages>({
       "fileTitle": "Change audio file",
       "fileMeta": "Audio input → 48 kHz WAV output",
       "dropHint": "Drop an audio file or click to choose",
+      "compareHint": "Compare takes on clips up to 30 seconds",
+      "original": "Original",
+      "renderB": "Render B with current settings",
+      "replaceB": "Replace B with current settings",
+      "matchRms": "Match playback levels",
+      "applyTake": "Apply {take} settings",
+      "clearFile": "Clear",
+      "customVoice": "Custom",
+      "processing": "Processing audio…",
+      "stopToRender": "Stop monitoring to process files.",
+      "longFile": "Over 30 seconds: single WAV only.",
       "download": "Download WAV",
       "fileDesktopOnly": "File conversion requires the VoiceMorph desktop app",
       "fileEmpty": "The engine returned no audio",
