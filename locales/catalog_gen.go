@@ -202,6 +202,18 @@ func (msgs Messages) MicError(reason string) string {
 	return Catalog.Format(msgs.locale, "micError", map[string]any{"reason": reason})
 }
 
+// ParamsError says "实时参数未更新，请重新应用。"
+// in the language the app shows.
+func ParamsError() string {
+	return i18n.Say(func(l string) string { return In(l).ParamsError() })
+}
+
+// ParamsError says "实时参数未更新，请重新应用。"
+// in the language of msgs.
+func (msgs Messages) ParamsError() string {
+	return Catalog.Format(msgs.locale, "paramsError", nil)
+}
+
 // Signal says "信号"
 // in the language the app shows.
 func Signal() string {
@@ -840,6 +852,18 @@ func (msgs Messages) ReplaceB() string {
 	return Catalog.Format(msgs.locale, "replaceB", nil)
 }
 
+// PromoteB says "用 B 替换 A"
+// in the language the app shows.
+func PromoteB() string {
+	return i18n.Say(func(l string) string { return In(l).PromoteB() })
+}
+
+// PromoteB says "用 B 替换 A"
+// in the language of msgs.
+func (msgs Messages) PromoteB() string {
+	return Catalog.Format(msgs.locale, "promoteB", nil)
+}
+
 // MatchRms says "试听时匹配音量"
 // in the language the app shows.
 func MatchRms() string {
@@ -864,13 +888,13 @@ func (msgs Messages) ApplyTake(take string) string {
 	return Catalog.Format(msgs.locale, "applyTake", map[string]any{"take": take})
 }
 
-// ClearFile says "清除"
+// ClearFile says "清除结果"
 // in the language the app shows.
 func ClearFile() string {
 	return i18n.Say(func(l string) string { return In(l).ClearFile() })
 }
 
-// ClearFile says "清除"
+// ClearFile says "清除结果"
 // in the language of msgs.
 func (msgs Messages) ClearFile() string {
 	return Catalog.Format(msgs.locale, "clearFile", nil)
@@ -898,6 +922,18 @@ func Processing() string {
 // in the language of msgs.
 func (msgs Messages) Processing() string {
 	return Catalog.Format(msgs.locale, "processing", nil)
+}
+
+// Finishing says "已清除结果，音频仍在后台处理中。"
+// in the language the app shows.
+func Finishing() string {
+	return i18n.Say(func(l string) string { return In(l).Finishing() })
+}
+
+// Finishing says "已清除结果，音频仍在后台处理中。"
+// in the language of msgs.
+func (msgs Messages) Finishing() string {
+	return Catalog.Format(msgs.locale, "finishing", nil)
 }
 
 // StopToRender says "请先停止监听再处理文件。"

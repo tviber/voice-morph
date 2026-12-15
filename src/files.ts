@@ -1,13 +1,12 @@
 import { Channel } from "mygo-runtime";
 import { bridge, inApp } from "./bridge";
-import { MAX_COMPARE_FRAMES, matchLevel, matchingPreset, take, type Take } from "./audition";
+import { Comparison, MAX_COMPARE_FRAMES, matchingPreset, take } from "./audition";
 import { b64Encode, b64ToBytes, encodeWav16 } from "./pcm";
 import type { Messages } from "./locales";
 import type { Params, Preset } from "./mygo";
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 type Slot = "original" | "A" | "B";
-type Comparison = { original: Take; A: Take; B?: Take };
 
 async function decode(file: File) {
   const raw = await file.arrayBuffer();
@@ -36,7 +35,7 @@ export function bindFiles(ui: {
   text(): Messages;
   params(): Params;
   presets: Preset[];
-  apply(params: Params, id: string): void;
+  apply(params: Params): void;
 }) {
   const zone = $("#dropzone");
   const input = $<HTMLInputElement>("#file-input");
@@ -44,6 +43,7 @@ export function bindFiles(ui: {
   const player = $<HTMLAudioElement>("#result-player");
   const download = $<HTMLAnchorElement>("#download");
   const renderB = $<HTMLButtonElement>("#render-b");
+  const promoteB = $<HTMLButtonElement>("#promote-b");
   const apply = $<HTMLButtonElement>("#apply-take");
   const match = $<HTMLInputElement>("#match");
   const buttons = { original: $("#original"), A: $("#take-a"), B: $<HTMLButtonElement>("#take-b") };
@@ -51,19 +51,20 @@ export function bindFiles(ui: {
   const name = $("#file-name");
   let comparison: Comparison | undefined;
   let selected: Slot = "A";
-  let busy = false;
+  let pending: { discarded: boolean } | undefined;
   let monitoring = false;
   let error = "";
-  let generation = 0;
 
   function refresh() {
     const t = ui.text();
-    status.textContent = busy ? t.processing() : error ? t.fileError(error)
+    status.textContent = pending?.discarded ? t.finishing()
+      : pending ? t.processing() : error ? t.fileError(error)
       : monitoring ? t.stopToRender() : !result.hidden && !comparison ? t.longFile() : "";
     status.hidden = !status.textContent;
-    zone.setAttribute("aria-disabled", String(busy || monitoring));
-    renderB.disabled = busy || monitoring;
-    $("#compare").hidden = $("#take-details").hidden = !comparison;
+    zone.setAttribute("aria-disabled", String(!!pending || monitoring));
+    renderB.disabled = !!pending || monitoring;
+    promoteB.disabled = !!pending || !comparison?.B;
+    $("#compare").hidden = $("#take-details").hidden = $("#take-actions").hidden = !comparison;
     apply.hidden = !comparison || selected === "original";
     if (!comparison) return;
     renderB.textContent = comparison.B ? t.replaceB() : t.renderB();
@@ -103,52 +104,50 @@ export function bindFiles(ui: {
     const track = comparison?.[slot];
     if (!track || !comparison) return;
     selected = slot;
-    const { original, A, B } = comparison;
-    const wav = match.checked ? matchLevel(track, B ? [original, A, B] : [original, A]) : track.wav;
-    const blob = (x: Uint8Array) => new Blob([x as Uint8Array<ArrayBuffer>], { type: "audio/wav" });
-    const raw = blob(track.wav);
-    playSource(raw, wav === track.wav ? raw : blob(wav), keepPosition);
+    const { raw, preview } = comparison.audio(track, match.checked);
+    playSource(raw, preview, keepPosition);
   }
 
   async function process(file?: File) {
-    if (monitoring || busy || (!file && !comparison)) return;
-    const token = ++generation;
+    if (monitoring || pending || (!file && !comparison)) return;
     // Capture before decoding: changing sliders or presets while a file is
     // loading must affect neither this render nor its saved EQ arrays.
     const params = structuredClone(ui.params());
     error = "";
-    busy = true;
+    const job = { discarded: false };
+    pending = job;
     $<HTMLButtonElement>("#monitor").disabled = true;
     refresh();
     try {
       if (!inApp) throw new Error(ui.text().fileDesktopOnly());
       const wav = file ? encodeWav16(await decode(file), 48000) : comparison!.original.wav;
-      if (token !== generation) return;
+      if (job.discarded) return;
       const output = await render(wav, params, ui.text);
+      if (job.discarded) return;
       const short = wav.byteLength <= 44 + MAX_COMPARE_FRAMES * 2;
       const rendered = short ? take(new Uint8Array(await output.arrayBuffer()), params) : undefined;
-      if (token !== generation) return;
+      if (job.discarded) return;
       if (file) {
-        comparison = rendered && { original: take(wav), A: rendered };
+        comparison = rendered && new Comparison(take(wav), rendered);
         name.textContent = file.name;
         name.hidden = result.hidden = false;
         if (comparison) select("A", false);
         else playSource(output, output, false);
-      } else {
-        comparison!.B = rendered;
+      } else if (rendered && comparison) {
+        comparison = comparison.withB(rendered);
         select("B");
       }
     } catch (err) {
-      if (token === generation) error = (err as Error).message;
+      if (!job.discarded) error = (err as Error).message;
     } finally {
-      busy = false;
+      pending = undefined;
       $<HTMLButtonElement>("#monitor").disabled = false;
       refresh();
     }
   }
 
   function clear() {
-    generation++;
+    if (pending) pending.discarded = true;
     comparison = undefined;
     release();
     player.load();
@@ -157,11 +156,11 @@ export function bindFiles(ui: {
     refresh();
   }
 
-  zone.onclick = () => { if (!busy && !monitoring) input.click(); };
+  zone.onclick = () => { if (!pending && !monitoring) input.click(); };
   zone.onkeydown = e => {
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); zone.click(); }
   };
-  zone.ondragover = e => { e.preventDefault(); if (!busy && !monitoring) zone.classList.add("drag"); };
+  zone.ondragover = e => { e.preventDefault(); if (!pending && !monitoring) zone.classList.add("drag"); };
   zone.ondragleave = () => zone.classList.remove("drag");
   zone.ondrop = e => {
     e.preventDefault();
@@ -175,13 +174,18 @@ export function bindFiles(ui: {
     if (file) void process(file);
   };
   renderB.onclick = () => void process();
+  promoteB.onclick = () => {
+    if (pending || !comparison?.B) return;
+    comparison = comparison.promoteB();
+    select("A");
+  };
   buttons.original.onclick = () => select("original");
   buttons.A.onclick = () => select("A");
   buttons.B.onclick = () => select("B");
   match.onchange = () => select(selected);
   apply.onclick = () => {
     const p = comparison?.[selected]?.params;
-    if (p) ui.apply(structuredClone(p), matchingPreset(p, ui.presets)?.id ?? "");
+    if (p) ui.apply(p);
   };
   $("#clear-file").onclick = clear;
   window.addEventListener("pagehide", clear);

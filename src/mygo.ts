@@ -53,11 +53,6 @@ export interface State {
 
 /** Morpher is the bound service: the page calls these methods. */
 export const Morpher = {
-  /**
-   * ApplyPreset switches to a named voice and returns its parameters so the
-   * UI can reflect them on the sliders.
-   */
-  applyPreset: bind<[string], Params>("Morpher.ApplyPreset", (id: string) => [id]),
   blackHoleGuide: bind<[], void>("Morpher.BlackHoleGuide", () => []),
   /** GetParams returns the current morph parameters. */
   getParams: bind<[], Params>("Morpher.GetParams", () => []),

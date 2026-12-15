@@ -455,5 +455,5 @@ html, body {
 .file-row input { margin: 0; accent-color: var(--accent-deep); }
 .file-row button:disabled, .dropzone[aria-disabled=true], #monitor:disabled { opacity: .5; cursor: not-allowed; }
 #take-details { justify-content: space-between; color: var(--ink-2); font-size: 11.5px; }
-#clear-file { margin-left: auto; }
-#render-b { margin-left: auto; }
+#clear-file, #render-b, #promote-b { margin-left: auto; }
+#params-error { color: var(--accent-deep); }

@@ -1,4 +1,6 @@
 import { bridge, inApp } from "./bridge";
+import { matchingPreset } from "./audition";
+import { createParamWriter } from "./param-writer";
 import { ChunkSender, MonitorSupervisor, STALE } from "./monitor-queue";
 import type { MonitorResources } from "./monitor-queue";
 import { isCallError, onLocaleChange } from "mygo-runtime";
@@ -15,10 +17,8 @@ const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 let state: State;
 let params: Params;
 let eqStage: "pre" | "post" = "pre";
-let sendTimer: number | undefined;
 let text: Messages = messages;
 let languageTag = "zh-Hans";
-let activePreset = "normal";
 let currentMicStatus: "off" | "on" | "virtual" | "routeFailed" | "mock" | "error" = "off";
 let micDetail = "";
 let files: ReturnType<typeof bindFiles> | undefined;
@@ -73,9 +73,20 @@ const EN_HINTS: Record<string, string> = {
   "natural-child": "Bright voice",
 };
 
+const sendParams = createParamWriter(bridge.setParams, failed => {
+  $("#params-error").hidden = !failed;
+});
+
 function scheduleSend() {
-  clearTimeout(sendTimer);
-  sendTimer = window.setTimeout(() => bridge.setParams({ ...params }), 120);
+  markPreset();
+  sendParams(params, 120);
+}
+
+function applyVoice(voice: Params) {
+  params = structuredClone(voice);
+  reflectParams();
+  markPreset();
+  sendParams(params);
 }
 
 // ── UI construction ────────────────────────────────────────────
@@ -109,13 +120,7 @@ async function init() {
     text: () => text,
     params: () => params,
     presets: state.presets,
-    apply: (p, id) => {
-      params = p;
-      activePreset = id;
-      markPreset(id);
-      reflectParams();
-      scheduleSend();
-    },
+    apply: applyVoice,
   });
   reflectParams();
   drawScope();
@@ -133,19 +138,14 @@ function renderPresets() {
       <span class="p-name">${languageTag === "en" ? p.name : `${p.nameZh} <small>${p.name}</small>`}${p.experimental ? `<em class="exp">${text.experimental()}</em>` : ""}</span>
       <span class="p-sub">${languageTag === "en" ? EN_HINTS[p.id] ?? "" : p.hint}</span>
       <span class="p-vals">${p.params.targetF0 ? `F0 ${p.params.targetF0}` : `P${fmt(p.params.pitch)}`} T${fmt(p.params.timbre)}</span>`;
-    b.onclick = async () => {
-      params = await bridge.applyPreset(p.id);
-      activePreset = p.id;
-      reflectParams();
-      markPreset(p.id);
-      scheduleSend();
-    };
+    b.onclick = () => applyVoice(p.params);
     box.appendChild(b);
   }
-  markPreset(activePreset);
+  markPreset();
 }
 
-function markPreset(id: string) {
+function markPreset() {
+  const id = matchingPreset(params, state.presets)?.id;
   document
     .querySelectorAll(".preset")
     .forEach((el) => el.classList.toggle("on", (el as HTMLElement).dataset.id === id));

@@ -97,18 +97,6 @@ func (m *Morpher) GetParams() engine.Params { return m.eng.Params() }
 // SetParams applies a new parameter set.
 func (m *Morpher) SetParams(p engine.Params) { m.eng.SetParams(p) }
 
-// ApplyPreset switches to a named voice and returns its parameters so the
-// UI can reflect them on the sliders.
-func (m *Morpher) ApplyPreset(id string) (engine.Params, error) {
-	for _, p := range engine.Presets {
-		if p.ID == id {
-			m.eng.SetParams(p.Params)
-			return p.Params, nil
-		}
-	}
-	return engine.Params{}, errors.New("unknown preset: " + id)
-}
-
 // ResetStream begins a monitor epoch: the engine's streaming state is
 // rebuilt and the returned base defines the stream IDs the monitor's
 // chunks carry (base + the sender's resync index; epochs are spaced by
