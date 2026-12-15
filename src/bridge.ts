@@ -11,9 +11,8 @@ export interface Bridge {
   language(): Promise<string>;
   setLanguage(tag: string): Promise<string>;
   setParams(p: Params): Promise<void>;
-  applyPreset(id: string): Promise<Params>;
   processChunk(streamID: number, seq: number, pcmB64: string): Promise<string>;
-  processFile(wavB64: string, chunks: import("mygo-runtime").Channel<string>): Promise<FileResult>;
+  processFile(wavB64: string, params: Params, chunks: import("mygo-runtime").Channel<string>): Promise<FileResult>;
   /** issues a new monitor epoch; resolves to that epoch's stream-ID base */
   resetStream(): Promise<number>;
 }
@@ -23,9 +22,8 @@ const real: Bridge = {
   language: () => Morpher.language(),
   setLanguage: (tag) => Morpher.setLanguage(tag),
   setParams: (p) => Morpher.setParams(p),
-  applyPreset: (id) => Morpher.applyPreset(id),
   processChunk: (streamID, seq, pcm) => Morpher.processChunk(streamID, seq, pcm),
-  processFile: (wav, chunks) => Morpher.processFile(wav, chunks),
+  processFile: (wav, params, chunks) => Morpher.processFile(wav, params, chunks),
   resetStream: () => Morpher.resetStream(),
 };
 
@@ -76,7 +74,6 @@ const mock: Bridge = {
     return tag;
   },
   setParams: async () => {},
-  applyPreset: async (id) => structuredClone(mockPresets.find((p) => p.id === id)!.params),
   // dry pass-through in the browser preview
   processChunk: async (_streamID, _seq, pcm) => pcm,
   processFile: async () => ({ seconds: 0, inHz: 48000, outHz: 48000, elapsed: 0 }),

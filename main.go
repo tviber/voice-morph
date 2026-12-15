@@ -97,18 +97,6 @@ func (m *Morpher) GetParams() engine.Params { return m.eng.Params() }
 // SetParams applies a new parameter set.
 func (m *Morpher) SetParams(p engine.Params) { m.eng.SetParams(p) }
 
-// ApplyPreset switches to a named voice and returns its parameters so the
-// UI can reflect them on the sliders.
-func (m *Morpher) ApplyPreset(id string) (engine.Params, error) {
-	for _, p := range engine.Presets {
-		if p.ID == id {
-			m.eng.SetParams(p.Params)
-			return p.Params, nil
-		}
-	}
-	return engine.Params{}, errors.New("unknown preset: " + id)
-}
-
 // ResetStream begins a monitor epoch: the engine's streaming state is
 // rebuilt and the returned base defines the stream IDs the monitor's
 // chunks carry (base + the sender's resync index; epochs are spaced by
@@ -184,7 +172,12 @@ func (m *Morpher) ProcessChunk(streamID int64, seq int64, pcm string) (string, e
 }
 
 // ProcessFile morphs a whole WAV clip offline and returns a 48 kHz WAV.
-func (m *Morpher) ProcessFile(ctx context.Context, wavB64 string, chunks *mygo.Channel[[]byte]) (FileResult, error) {
+func (m *Morpher) ProcessFile(ctx context.Context, wavB64 string, params engine.Params, chunks *mygo.Channel[[]byte]) (FileResult, error) {
+	return processFile(ctx, wavB64, params, chunks.Send)
+}
+
+// Parameter snapshots travel with the source, independently of live edits.
+func processFile(ctx context.Context, wavB64 string, params engine.Params, send func([]byte) error) (FileResult, error) {
 	raw, err := base64.StdEncoding.DecodeString(wavB64)
 	if err != nil {
 		return FileResult{}, err
@@ -203,13 +196,13 @@ func (m *Morpher) ProcessFile(ctx context.Context, wavB64 string, chunks *mygo.C
 	// m.eng would stall live ProcessChunk calls and wipe the monitor's
 	// buffered stream state.
 	eng := engine.New()
-	eng.SetParams(m.eng.Params())
+	eng.SetParams(params)
 	out := eng.Render(pcm)
 	encoded := engine.EncodeWAV(out, engine.SampleRate)
 	const chunkSize = 48 * 1024
 	for start := 0; start < len(encoded); start += chunkSize {
 		end := min(start+chunkSize, len(encoded))
-		if err := chunks.Send(encoded[start:end]); err != nil {
+		if err := send(encoded[start:end]); err != nil {
 			return FileResult{}, err
 		}
 	}

@@ -1,10 +1,14 @@
 import { bridge, inApp } from "./bridge";
+import { matchingPreset } from "./audition";
+import { createParamWriter } from "./param-writer";
 import { ChunkSender, MonitorSupervisor, STALE } from "./monitor-queue";
 import type { MonitorResources } from "./monitor-queue";
-import { Channel, isCallError, onLocaleChange } from "mygo-runtime";
+import { isCallError, onLocaleChange } from "mygo-runtime";
 import { messages, messagesIn, type Messages } from "./locales";
 import type { Params, State } from "./mygo";
 import { Morpher } from "./mygo";
+import { f32ToB64, b64ToF32, rms } from "./pcm";
+import { bindFiles } from "./files";
 const workletUrl = "worklet.js"; // served from public/ beside index.html
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
@@ -13,13 +17,11 @@ const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 let state: State;
 let params: Params;
 let eqStage: "pre" | "post" = "pre";
-let sendTimer: number | undefined;
 let text: Messages = messages;
 let languageTag = "zh-Hans";
-let activePreset = "normal";
-let currentMicStatus: "off" | "on" | "virtual" | "routeFailed" | "mock" | "error" | "fileDone" | "fileError" = "off";
+let currentMicStatus: "off" | "on" | "virtual" | "routeFailed" | "mock" | "error" = "off";
 let micDetail = "";
-let fileSummary: { seconds: string; input: string; output: string } | null = null;
+let files: ReturnType<typeof bindFiles> | undefined;
 
 function showMicStatus(kind: typeof currentMicStatus, detail = "") {
   currentMicStatus = kind;
@@ -30,9 +32,7 @@ function showMicStatus(kind: typeof currentMicStatus, detail = "") {
     : kind === "routeFailed" ? text.routeFailed()
     : kind === "on" ? text.micOn()
     : kind === "mock" ? text.micMock()
-    : kind === "error" ? text.micError(detail)
-    : kind === "fileDone" && fileSummary ? text.fileDone(fileSummary.seconds, fileSummary.input, fileSummary.output)
-    : text.fileError(detail);
+    : text.micError(detail);
 }
 
 function translate(tag: string) {
@@ -51,6 +51,7 @@ function translate(tag: string) {
     : monitor.running ? text.monitorStop() : text.monitorStart();
   reflectParams();
   showMicStatus(currentMicStatus, micDetail);
+  files?.refresh();
   showRtStats();
   if (state) {
     $("#latency").textContent = text.latency(String(Math.round(state.latencyMs)));
@@ -72,9 +73,20 @@ const EN_HINTS: Record<string, string> = {
   "natural-child": "Bright voice",
 };
 
+const sendParams = createParamWriter(bridge.setParams, failed => {
+  $("#params-error").hidden = !failed;
+});
+
 function scheduleSend() {
-  clearTimeout(sendTimer);
-  sendTimer = window.setTimeout(() => bridge.setParams({ ...params }), 120);
+  markPreset();
+  sendParams(params, 120);
+}
+
+function applyVoice(voice: Params) {
+  params = structuredClone(voice);
+  reflectParams();
+  markPreset();
+  sendParams(params);
 }
 
 // ── UI construction ────────────────────────────────────────────
@@ -104,7 +116,12 @@ async function init() {
   renderPresets();
   renderEq();
   bindMonitor();
-  bindFile();
+  files = bindFiles({
+    text: () => text,
+    params: () => params,
+    presets: state.presets,
+    apply: applyVoice,
+  });
   reflectParams();
   drawScope();
 }
@@ -121,19 +138,14 @@ function renderPresets() {
       <span class="p-name">${languageTag === "en" ? p.name : `${p.nameZh} <small>${p.name}</small>`}${p.experimental ? `<em class="exp">${text.experimental()}</em>` : ""}</span>
       <span class="p-sub">${languageTag === "en" ? EN_HINTS[p.id] ?? "" : p.hint}</span>
       <span class="p-vals">${p.params.targetF0 ? `F0 ${p.params.targetF0}` : `P${fmt(p.params.pitch)}`} T${fmt(p.params.timbre)}</span>`;
-    b.onclick = async () => {
-      params = await bridge.applyPreset(p.id);
-      activePreset = p.id;
-      reflectParams();
-      markPreset(p.id);
-      scheduleSend();
-    };
+    b.onclick = () => applyVoice(p.params);
     box.appendChild(b);
   }
-  markPreset(activePreset);
+  markPreset();
 }
 
-function markPreset(id: string) {
+function markPreset() {
+  const id = matchingPreset(params, state.presets)?.id;
   document
     .querySelectorAll(".preset")
     .forEach((el) => el.classList.toggle("on", (el as HTMLElement).dataset.id === id));
@@ -284,7 +296,6 @@ function syncEqInputs() {
 }
 
 // ── live monitor ───────────────────────────────────────────────
-let resultUrl: string | undefined;
 let outLevel = 0;
 const scopeBuf = new Float32Array(4800);
 
@@ -406,6 +417,7 @@ async function setupMonitor(
 }
 
 function stopMonitor() {
+  files?.monitoring(false);
   monitor.stop(); // bumps the generation: queued + in-flight work dies
   $<HTMLSelectElement>("#route").disabled = false;
   $("#monitor").textContent = text.monitorStart();
@@ -428,6 +440,7 @@ function bindMonitor() {
       return;
     }
     try {
+      files?.monitoring(true);
       route.disabled = true;
       $("#monitor").textContent = text.monitorStarting(); // click again to cancel
       const r = await monitor.start({
@@ -445,6 +458,7 @@ function bindMonitor() {
       showMicStatus(route.value === "virtual" ? "virtual" : inApp ? "on" : "mock");
       showRtStats();
     } catch (err) {
+      files?.monitoring(false);
       route.disabled = false;
       $("#monitor").textContent = text.monitorStart();
       showMicStatus((err as Error).message === "voicemorph: route unavailable" ? "routeFailed" : "error", (err as Error).message);
@@ -480,122 +494,6 @@ function drawScope() {
     requestAnimationFrame(draw);
   };
   draw();
-}
-
-// ── file morph ─────────────────────────────────────────────────
-function bindFile() {
-  const dz = $("#dropzone");
-  const input = $<HTMLInputElement>("#file-input");
-  dz.onclick = () => input.click();
-  dz.onkeydown = (e) => e.key === "Enter" && input.click();
-  dz.ondragover = (e) => {
-    e.preventDefault();
-    dz.classList.add("drag");
-  };
-  dz.ondragleave = () => dz.classList.remove("drag");
-  dz.ondrop = (e) => {
-    e.preventDefault();
-    const f = e.dataTransfer?.files[0];
-    if (f) void morphFile(f);
-  };
-  input.onchange = () => {
-    const f = input.files?.[0];
-    input.value = ""; // allow re-picking the same file
-    if (f) void morphFile(f);
-  };
-}
-
-async function morphFile(file: File) {
-  const result = $("#file-result");
-  dz_busy(true);
-  try {
-    if (!inApp) throw new Error(text.fileDesktopOnly());
-    const raw = await file.arrayBuffer();
-    // decode any audio format with Web Audio, resample to 48 kHz mono WAV
-    const ac = new AudioContext();
-    const buf = await ac.decodeAudioData(raw);
-    void ac.close();
-    const off = new OfflineAudioContext(1, Math.ceil(buf.duration * 48000), 48000);
-    const s = off.createBufferSource();
-    s.buffer = buf;
-    s.connect(off.destination);
-    s.start();
-    const rendered = await off.startRendering();
-    const mono = rendered.getChannelData(0);
-    const wav = encodeWav16(mono, 48000);
-    const parts: Uint8Array[] = [];
-    const chunks = new Channel<string>((chunk) => parts.push(b64ToBytes(chunk)));
-    const done = bridge.processFile(b64Encode(wav), chunks);
-    const out = await done;
-    if (parts.length === 0) throw new Error(text.fileEmpty());
-    const blob = new Blob(parts.map((part) => new Uint8Array(part).buffer as ArrayBuffer), { type: "audio/wav" });
-    resultUrl?.startsWith("blob:") && URL.revokeObjectURL(resultUrl);
-    const url = URL.createObjectURL(blob);
-    resultUrl = url;
-    $<HTMLAudioElement>("#result-player").src = url;
-    $<HTMLAnchorElement>("#download").href = url;
-    result.hidden = false;
-    fileSummary = { seconds: out.seconds.toFixed(1), input: String(out.inHz), output: String(out.outHz) };
-    showMicStatus("fileDone");
-  } catch (err) {
-    showMicStatus("fileError", (err as Error).message);
-  } finally {
-    dz_busy(false);
-  }
-}
-
-function dz_busy(b: boolean) {
-  document.querySelector(".file-card")!.classList.toggle("busy", b);
-}
-
-// ── codecs ─────────────────────────────────────────────────────
-function f32ToB64(x: Float32Array): string {
-  const bytes = new Uint8Array(x.buffer, x.byteOffset, x.byteLength);
-  return b64Encode(bytes);
-}
-function b64ToF32(s: string): Float32Array {
-  const b = b64ToBytes(s);
-  return new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4);
-}
-function b64Encode(b: Uint8Array): string {
-  let s = "";
-  for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192));
-  return btoa(s);
-}
-function b64ToBytes(s: string): Uint8Array {
-  const bin = atob(s);
-  const b = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
-  return b;
-}
-function rms(x: Float32Array): number {
-  let e = 0;
-  for (const v of x) e += v * v;
-  return Math.sqrt(e / x.length);
-}
-function encodeWav16(samples: Float32Array, sr: number): Uint8Array {
-  const n = samples.length;
-  const buf = new ArrayBuffer(44 + n * 2);
-  const v = new DataView(buf);
-  const wstr = (o: number, s: string) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
-  wstr(0, "RIFF");
-  v.setUint32(4, 36 + n * 2, true);
-  wstr(8, "WAVE");
-  wstr(12, "fmt ");
-  v.setUint32(16, 16, true);
-  v.setUint16(20, 1, true);
-  v.setUint16(22, 1, true);
-  v.setUint16(24, sr, true);
-  v.setUint32(28, sr * 2, true);
-  v.setUint16(32, 2, true);
-  v.setUint16(34, 16, true);
-  wstr(36, "data");
-  v.setUint32(40, n * 2, true);
-  for (let i = 0; i < n; i++) {
-    const s = Math.max(-1, Math.min(1, samples[i]!));
-    v.setInt16(44 + i * 2, s * 32767, true);
-  }
-  return new Uint8Array(buf);
 }
 
 void init();

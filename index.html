@@ -75,6 +75,7 @@
               </div>
             </div>
             <p id="mic-status" class="meta dim"></p>
+            <p id="params-error" class="meta dim" role="alert" data-i18n="paramsError" hidden></p>
             <p id="rt-stats" class="meta dim" hidden></p>
           </div>
 
@@ -170,13 +171,35 @@
               <h3 data-i18n="fileTitle">文件变声</h3>
               <span class="meta" data-i18n="fileMeta">WAV 输入 → 48 kHz WAV 输出</span>
             </div>
-            <div id="dropzone" class="dropzone" tabindex="0">
+            <div id="dropzone" class="dropzone" role="button" tabindex="0">
+              <p id="file-name" hidden></p>
               <p data-i18n="dropHint">拖入音频文件，或点击选择</p>
+              <span class="compare-hint" data-i18n="compareHint">30 秒内可对比原声、A 和 B</span>
               <input id="file-input" type="file" accept="audio/*" hidden />
             </div>
+            <p id="file-status" role="status" hidden></p>
             <div id="file-result" class="file-result" hidden>
+              <div id="compare" class="file-row" hidden>
+                <div class="seg">
+                  <button id="original" data-i18n="original">原声</button>
+                  <button id="take-a">A</button>
+                  <button id="take-b" disabled>B</button>
+                </div>
+                <button id="promote-b" class="btn sm" data-i18n="promoteB" disabled>用 B 替换 A</button>
+              </div>
+              <div id="take-details" class="file-row" hidden>
+                <span id="take-name"></span>
+                <label><input id="match" type="checkbox" checked /><span data-i18n="matchRms">试听时匹配音量</span></label>
+              </div>
               <audio id="result-player" controls></audio>
-              <a id="download" class="btn ghost sm" download="voicemorph.wav" data-i18n="download">下载 WAV</a>
+              <div id="take-actions" class="file-row" hidden>
+                <button id="apply-take" class="btn sm" hidden></button>
+                <button id="render-b" class="btn sm" data-i18n="renderB">用当前参数生成 B</button>
+              </div>
+              <div class="file-row">
+                <a id="download" class="btn ghost sm" download="voicemorph.wav" data-i18n="download">下载 WAV</a>
+                <button id="clear-file" class="btn ghost sm" data-i18n="clearFile">清除结果</button>
+              </div>
             </div>
           </div>
         </section>

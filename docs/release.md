@@ -1,6 +1,8 @@
 # 发布桌面安装包
 
-将 `mygo.config.ts` 的版本改为目标版本，并同步 macOS 的版本字段。合入 `main` 后，在该提交上推送同名的 `v` 标签，例如 `v0.1.0-beta.1`。GitHub Actions 会构建 macOS、Windows 和 Linux 安装包，全部成功后上传到对应 Release、生成 SHA-256 校验清单并公开。带预发布后缀的标签会标记为 Pre-release。维护者可提前准备同标签的草稿及发布说明。失败后可在 Actions 重跑失败的作业。
+将 `mygo.config.ts` 的 `version` 改为目标版本（例如 `0.1.0`），合入 `main` 即会触发 GitHub Actions。版本同时用于安装包、macOS bundle 和 GitHub 标签，无需手工打标签。PR 只验证和打包，不发布。
+
+只有 macOS 通用 DMG 和 Windows x64／ARM64 安装程序全部通过检查，CI 才会从该次构建的提交创建标签，上传三个安装包及 `SHA256SUMS`，然后公开 Release。Linux 不打包。同版本已公开时跳过打包和发布，不覆盖原文件。草稿重试必须对应同一个提交；失败时可在 Actions 重跑失败作业。
 
 CI 当前分发 ad-hoc 签名的 macOS 包和未签名的 Windows 包。若要分发经过 Apple 公证的版本，按下文构建，并在发布流程中使用公证后的文件。
 
@@ -22,9 +24,9 @@ codesign --verify --deep --strict VoiceMorph.app
 codesign -dv --verbose=4 VoiceMorph.app
 spctl --assess --type execute --verbose=2 VoiceMorph.app
 xcrun stapler validate VoiceMorph.app
-xcrun stapler validate voicemorph-0.1.0-beta.1.dmg
-hdiutil verify voicemorph-0.1.0-beta.1.dmg
-shasum -a 256 voicemorph-0.1.0-beta.1.dmg > SHA256SUMS
+xcrun stapler validate voicemorph-*.dmg
+hdiutil verify voicemorph-*.dmg
+shasum -a 256 voicemorph-*.dmg > SHA256SUMS
 ```
 
-确认 `Authority` 为预期的 Developer ID、Gatekeeper 返回 `accepted`，并进行 BlackHole 2ch 试录。在 GitHub 草稿中上传公证后的 DMG 和校验文件，移除候选测试包。发布 Beta 时使用 `v0.1.0-beta.1` 格式的标签，勾选 **Set as a pre-release**，并核对标签目标与构建提交。
+确认 `Authority` 为预期的 Developer ID、Gatekeeper 返回 `accepted`，并进行 BlackHole 2ch 试录。如需自动分发公证包，应先配置可信签名环境并更新 CI，而不是替换已发布版本的文件。

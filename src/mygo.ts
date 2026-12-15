@@ -53,11 +53,6 @@ export interface State {
 
 /** Morpher is the bound service: the page calls these methods. */
 export const Morpher = {
-  /**
-   * ApplyPreset switches to a named voice and returns its parameters so the
-   * UI can reflect them on the sliders.
-   */
-  applyPreset: bind<[string], Params>("Morpher.ApplyPreset", (id: string) => [id]),
   blackHoleGuide: bind<[], void>("Morpher.BlackHoleGuide", () => []),
   /** GetParams returns the current morph parameters. */
   getParams: bind<[], Params>("Morpher.GetParams", () => []),
@@ -86,7 +81,7 @@ export const Morpher = {
    */
   processChunk: bind<[number, number, string], string>("Morpher.ProcessChunk", (streamID: number, seq: number, pcm: string) => [streamID, seq, pcm]),
   /** ProcessFile morphs a whole WAV clip offline and returns a 48 kHz WAV. */
-  processFile: bind<[string, Channel<string>], FileResult>("Morpher.ProcessFile", (wavB64: string, chunks: Channel<string>) => [wavB64, chunks]),
+  processFile: bind<[string, Params, Channel<string>], FileResult>("Morpher.ProcessFile", (wavB64: string, params: Params, chunks: Channel<string>) => [wavB64, params, chunks]),
   /**
    * ResetStream begins a monitor epoch: the engine's streaming state is
    * rebuilt and the returned base defines the stream IDs the monitor's

@@ -60,6 +60,10 @@ export interface Messages {
    */
   micError(reason: string): string;
   /**
+   * `实时参数未更新，请重新应用。`
+   */
+  paramsError(): string;
+  /**
    * `信号`
    */
   signal(): string;
@@ -256,6 +260,58 @@ export interface Messages {
    */
   dropHint(): string;
   /**
+   * `30 秒以内的音频支持同段 A/B 试听`
+   */
+  compareHint(): string;
+  /**
+   * `原声`
+   */
+  original(): string;
+  /**
+   * `用当前参数生成 B`
+   */
+  renderB(): string;
+  /**
+   * `用当前参数替换 B`
+   */
+  replaceB(): string;
+  /**
+   * `用 B 替换 A`
+   */
+  promoteB(): string;
+  /**
+   * `试听时匹配音量`
+   */
+  matchRms(): string;
+  /**
+   * `应用 {take} 的参数`
+   */
+  applyTake(take: string): string;
+  /**
+   * `清除结果`
+   */
+  clearFile(): string;
+  /**
+   * `自定义`
+   */
+  customVoice(): string;
+  /**
+   * `正在处理音频…`
+   */
+  processing(): string;
+  /**
+   * `已清除结果，音频仍在后台处理中。`
+   */
+  finishing(): string;
+  /**
+   * `请先停止监听再处理文件。`
+   */
+  stopToRender(): string;
+  /**
+   * `超过 30 秒，仅生成单个 WAV。`
+   */
+  longFile(): string;
+  /**
    * `下载 WAV`
    */
   download(): string;
@@ -303,6 +359,7 @@ const catalog = createCatalog<Messages>({
     "micOn": [],
     "micMock": [],
     "micError": ["reason"],
+    "paramsError": [],
     "signal": [],
     "input": [],
     "output": [],
@@ -352,6 +409,19 @@ const catalog = createCatalog<Messages>({
     "fileTitle": [],
     "fileMeta": [],
     "dropHint": [],
+    "compareHint": [],
+    "original": [],
+    "renderB": [],
+    "replaceB": [],
+    "promoteB": [],
+    "matchRms": [],
+    "applyTake": ["take"],
+    "clearFile": [],
+    "customVoice": [],
+    "processing": [],
+    "finishing": [],
+    "stopToRender": [],
+    "longFile": [],
     "download": [],
     "fileDesktopOnly": [],
     "fileEmpty": [],
@@ -375,6 +445,7 @@ const catalog = createCatalog<Messages>({
       "micOn": "监听中 — 说话试试",
       "micMock": "浏览器预览：音频原样返回（无 Go 引擎）",
       "micError": "麦克风不可用：{reason}",
+      "paramsError": "实时参数未更新，请重新应用。",
       "signal": "信号",
       "input": "输入",
       "output": "输出",
@@ -424,6 +495,19 @@ const catalog = createCatalog<Messages>({
       "fileTitle": "文件变声",
       "fileMeta": "音频输入 → 48 kHz WAV 输出",
       "dropHint": "拖入音频文件，或点击选择",
+      "compareHint": "30 秒以内的音频支持同段 A/B 试听",
+      "original": "原声",
+      "renderB": "用当前参数生成 B",
+      "replaceB": "用当前参数替换 B",
+      "promoteB": "用 B 替换 A",
+      "matchRms": "试听时匹配音量",
+      "applyTake": "应用 {take} 的参数",
+      "clearFile": "清除结果",
+      "customVoice": "自定义",
+      "processing": "正在处理音频…",
+      "finishing": "已清除结果，音频仍在后台处理中。",
+      "stopToRender": "请先停止监听再处理文件。",
+      "longFile": "超过 30 秒，仅生成单个 WAV。",
       "download": "下载 WAV",
       "fileDesktopOnly": "文件变声需要在 VoiceMorph 桌面版中运行",
       "fileEmpty": "引擎未返回音频",
@@ -446,6 +530,7 @@ const catalog = createCatalog<Messages>({
       "micOn": "Monitoring — try speaking",
       "micMock": "Browser preview: audio passes through unchanged",
       "micError": "Microphone unavailable: {reason}",
+      "paramsError": "Live settings not updated. Apply again.",
       "signal": "Signal",
       "input": "Input",
       "output": "Output",
@@ -495,6 +580,19 @@ const catalog = createCatalog<Messages>({
       "fileTitle": "Change audio file",
       "fileMeta": "Audio input → 48 kHz WAV output",
       "dropHint": "Drop an audio file or click to choose",
+      "compareHint": "Compare takes on clips up to 30 seconds",
+      "original": "Original",
+      "renderB": "Render B with current settings",
+      "replaceB": "Replace B with current settings",
+      "promoteB": "Replace A with B",
+      "matchRms": "Match playback levels",
+      "applyTake": "Apply {take} settings",
+      "clearFile": "Clear results",
+      "customVoice": "Custom",
+      "processing": "Processing audio…",
+      "finishing": "Results cleared. Processing continues in the background.",
+      "stopToRender": "Stop monitoring to process files.",
+      "longFile": "Over 30 seconds: single WAV only.",
       "download": "Download WAV",
       "fileDesktopOnly": "File conversion requires the VoiceMorph desktop app",
       "fileEmpty": "The engine returned no audio",
