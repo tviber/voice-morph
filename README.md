@@ -27,9 +27,9 @@ VoiceMorph 单独向虚拟设备写入处理后的双声道音频，系统输出
 
 ## 下载和许可
 
-[GitHub Releases](https://github.com/tviber/voice-morph/releases) 提供 macOS 通用 DMG、Windows 安装程序，以及 Linux 的 DEB、RPM 和 tar.gz。Windows 和 Linux 均支持 x64 与 ARM64。每个版本附带 `SHA256SUMS`。当前自动构建的 macOS 包使用 ad-hoc 签名，Windows 包未签名。源码可查阅和自用修改，允许使用软件制作收费课程和商业视频；再分发软件、转售或托管服务需要书面授权。完整条款见 [LICENSE](LICENSE)。
+[GitHub Releases](https://github.com/tviber/voice-morph/releases) 提供 macOS 通用 DMG（Intel 与 Apple Silicon）和 Windows 安装程序（x64 与 ARM64）。每个版本附带 `SHA256SUMS`。当前自动构建的 macOS 包使用 ad-hoc 签名，Windows 包未签名。源码可查阅和自用修改，允许使用软件制作收费课程和商业视频；再分发软件、转售或托管服务需要书面授权。完整条款见 [LICENSE](LICENSE)。
 
-Linux 桌面版升级到 MyGo 1.0 后需要 **GTK ≥ 4.14 和 WebKitGTK 6.0**，只有 GTK 3 或 WebKitGTK 4.1 的系统无法启动。建议用系统包管理器安装 DEB 或 RPM，让它一并安装依赖。如果选用 tar.gz，请先安装运行库：Ubuntu 24.04 / Debian 13 上为 `libgtk-4-1`、`libwebkitgtk-6.0-4`；Fedora 上为 `gtk4`、`webkitgtk6.0`。
+新版本不再发布 Linux 安装包。Linux 用户可自行构建（例如 `bun run build -platform linux/amd64`）；运行需要 GTK ≥ 4.14 和 WebKitGTK 6.0，旧发行版上的 GTK 3 / WebKitGTK 4.1 不兼容。
 
 ## MorphVOX Pro 的调参模型（分析）
 

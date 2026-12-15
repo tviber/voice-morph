@@ -4,27 +4,58 @@ on:
   pull_request:
     branches: [main]
   push:
-    tags: ['v*']
+    branches: [main]
 
 permissions:
   contents: read
 
 jobs:
-  build:
-    name: Package ${{ matrix.name }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: macOS, os: macos-latest, targets: 'darwin/universal' }
-          - { name: Windows, os: ubuntu-latest, targets: 'windows/amd64,windows/arm64' }
-          - { name: Linux, os: ubuntu-latest, targets: 'linux/amd64,linux/arm64' }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      package: ${{ steps.version.outputs.package }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Read the app version and check for an existing release
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version=$(bun -p '(await import("./mygo.config.ts")).default.version')
+          [[ $version =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || {
+            echo "Expected an application version like 0.1.0, got: $version" >&2
+            exit 1
+          }
+          tag=v$version
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [[ $GITHUB_EVENT_NAME == push ]]; then
+            published=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+              --jq ".[] | select(.tag_name == \"$tag\" and .draft == false) | .id")
+            if [[ -n $published ]]; then
+              echo "$tag is already published. Bump the app version to create a new release."
+              exit 0
+            fi
+          fi
+          echo "package=true" >> "$GITHUB_OUTPUT"
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       CGO_ENABLED: '0'
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -32,54 +63,72 @@ jobs:
         with:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
-      - name: Match tag to application version
-        if: github.event_name == 'push'
-        run: test "$GITHUB_REF_NAME" = "v$(bun -p '(await import("./mygo.config.ts")).default.version')"
-      - name: Install Windows packager
-        if: matrix.name == 'Windows'
-        run: sudo apt-get update -qq && sudo apt-get install -y nsis
-      - name: Check MyGo versions, bindings and tests
-        if: matrix.name == 'Linux'
+      - name: Check MyGo versions, generated bindings and tests
         run: |
+          set -euo pipefail
           test "$(go list -m -f '{{.Version}}' github.com/egoist/mygo)" = "v$(bun -p 'require("./package.json").dependencies["mygo-runtime"]')"
           bun run generate
           git diff --exit-code -- locales/catalog_gen.go src/mygo.ts src/locales.ts
           go tool mygo vet .
           go test ./...
           bun test
+
+  build:
+    name: Package ${{ matrix.name }}
+    needs: [version, test]
+    if: needs.version.outputs.package == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS, os: macos-latest, targets: 'darwin/universal' }
+          - { name: Windows, os: ubuntu-latest, targets: 'windows/amd64,windows/arm64' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      CGO_ENABLED: '0'
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: Install Windows packager
+        if: matrix.name == 'Windows'
+        run: sudo apt-get update -qq && sudo apt-get install -y nsis
       - name: Build installers
         run: bun run build -platform '${{ matrix.targets }}'
-      - name: Smoke-test the Linux desktop shell
-        if: matrix.name == 'Linux'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y xvfb xauth x11-utils libgtk-4-1 libwebkitgtk-6.0-4
-          xvfb-run -a bash test/native-linux.sh build/linux-amd64/voicemorph
-      - name: Check and stage installers
+      - name: Verify and stage installers
         shell: bash
         run: |
-          set -eu
+          set -euo pipefail
+          version=${TAG#v}
           mkdir installers
           case '${{ matrix.name }}' in
             macOS)
               dir=build/darwin-universal
-              lipo "$dir/VoiceMorph.app/Contents/MacOS/VoiceMorph" -verify_arch x86_64 arm64
-              codesign --verify --deep --strict "$dir/VoiceMorph.app"
-              hdiutil verify "$dir"/*.dmg
-              cp "$dir"/*.dmg installers/ ;;
+              app="$dir/VoiceMorph.app"
+              dmg="$dir/voicemorph-$version.dmg"
+              test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$version"
+              test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Contents/Info.plist")" = "$version"
+              lipo "$app/Contents/MacOS/VoiceMorph" -verify_arch x86_64 arm64
+              codesign --verify --deep --strict "$app"
+              hdiutil verify "$dmg"
+              cp "$dmg" installers/
+              ;;
             Windows)
-              for arch in amd64 arm64; do cp build/windows-"$arch"/*-setup-*.exe installers/; done ;;
-            Linux)
               for arch in amd64 arm64; do
-                dir=build/linux-$arch
-                dpkg-deb --info "$dir"/*.deb
-                tar -tzf "$dir"/*.tar.gz > /dev/null
-                # GitHub replaces tildes in asset names; use the download name for checksums.
-                for file in "$dir"/*.deb "$dir"/*.rpm "$dir"/*.tar.gz; do
-                  name=${file##*/}
-                  cp "$file" "installers/${name//\~/.}"
-                done
-              done ;;
+                file="build/windows-$arch/voicemorph-setup-$version-$arch.exe"
+                test -s "$file"
+                cp "$file" installers/
+              done
+              ;;
           esac
       - uses: actions/upload-artifact@v4
         with:
@@ -89,9 +138,12 @@ jobs:
           retention-days: 7
 
   publish:
-    if: github.event_name == 'push'
-    needs: build
+    name: Publish GitHub Release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.version.outputs.package == 'true'
+    needs: [version, build]
+    concurrency: release-${{ needs.version.outputs.tag }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
@@ -100,22 +152,36 @@ jobs:
           pattern: installers-*
           merge-multiple: true
           path: installers
-      - name: Publish complete release
+      - name: Publish the complete release
         working-directory: installers
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
-          set -eu
-          tag=$GITHUB_REF_NAME
-          sha256sum ./* > SHA256SUMS
-          if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --verify-tag --draft --title "VoiceMorph ${tag#v}" --generate-notes
+          set -euo pipefail
+          version=${TAG#v}
+          files=("voicemorph-$version.dmg" "voicemorph-setup-$version-amd64.exe" "voicemorph-setup-$version-arm64.exe")
+          for file in "${files[@]}"; do test -s "$file"; done
+          sha256sum "${files[@]}" > SHA256SUMS
+          sha256sum --check SHA256SUMS
+
+          draft=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+            --jq ".[] | select(.tag_name == \"$TAG\") | .draft")
+          if [[ $draft == false ]]; then
+            echo "$TAG is already published; assets are unchanged."
+            exit 0
           fi
-          test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true
-          gh release upload "$tag" ./* --clobber
-          if [[ $tag == *-* ]]; then
-            gh release edit "$tag" --prerelease --latest=false --draft=false
-          else
-            gh release edit "$tag" --prerelease=false --draft=false
+          refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq '.[].ref')
+          if ! grep -Fxq "refs/tags/$TAG" <<< "$refs"; then
+            gh api --method POST "repos/$GH_REPO/git/refs" \
+              -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" >/dev/null
           fi
+          test "$(gh api "repos/$GH_REPO/commits/refs/tags/$TAG" --jq .sha)" = "$GITHUB_SHA"
+
+          if [[ $draft != true ]]; then
+            gh release create "$TAG" --verify-tag --draft --title "VoiceMorph $version" \
+              --generate-notes --notes "macOS 通用 DMG 使用 ad-hoc 签名，未公证；Windows 安装程序未签名。可用 SHA256SUMS 校验。"
+          fi
+          gh release upload "$TAG" "${files[@]}" SHA256SUMS --clobber
+          gh release edit "$TAG" --draft=false --latest
