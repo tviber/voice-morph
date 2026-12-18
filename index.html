@@ -16,24 +16,23 @@
         <span>VoiceMorph</span>
       </header>
       <section class="intro">
-        <h1>音频处理</h1>
-        <p>上传本地音频，选择处理方式并导出 WAV。</p>
+        <h1>音频变声</h1>
       </section>
-      <section class="panel" aria-label="音频处理">
+      <section class="panel" aria-label="音频变声">
         <label class="upload" id="source-zone" for="source">
           <span class="upload-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m-5 5 5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
           </span>
-          <strong id="source-name">选择音频文件</strong>
-          <span>点击选择或拖入文件</span>
-          <input id="source" type="file" accept="audio/*" />
+          <strong id="source-name">打开音频</strong>
+          <span id="source-hint">选择或拖入音频 · 最长 10 分钟</span>
+          <input id="source" aria-label="打开音频" type="file" accept="audio/*" />
         </label>
         <fieldset class="modes">
           <legend>处理方式</legend>
           <div class="mode-grid">
             <label class="mode">
               <input type="radio" name="mode" value="child" checked />
-              <span><strong>Children</strong><small>童声音高与音色</small></span>
+              <span><strong>童声</strong><small>不需要参考音频</small></span>
             </label>
             <label class="mode">
               <input type="radio" name="mode" value="neural" />
@@ -44,17 +43,26 @@
         <div id="reference-wrap" hidden>
           <label class="reference" for="reference">
             <strong>目标声音参考</strong>
-            <span id="reference-name">选择一段清晰的参考音频（3–30 秒）</span>
-            <input id="reference" type="file" accept="audio/*" />
+            <span id="reference-name">选择 3–25 秒参考音频</span>
+            <input id="reference" aria-label="目标声音参考" type="file" accept="audio/*" />
           </label>
-          <p id="neural-note" class="note">需要在本机配置 Seed-VC。请使用本人或已获授权的声音。</p>
+          <p id="neural-note" class="note"></p>
         </div>
-        <button id="process" type="button" disabled>开始处理</button>
-        <button id="cancel" type="button" hidden>取消处理</button>
+        <div class="job-actions">
+          <button id="preview" type="button" hidden disabled>试听前 12 秒</button>
+          <button id="process" type="button" disabled>开始处理</button>
+          <button id="cancel" type="button" hidden>取消</button>
+        </div>
         <p id="status" role="status" aria-live="polite"></p>
         <section id="result" class="result" hidden aria-label="处理结果">
-          <h2>处理结果</h2>
-          <audio id="player" controls></audio>
+          <div class="result-head">
+            <div><h2 id="result-title">处理结果</h2><p class="note" id="result-info"></p></div>
+            <div class="audition" role="group" aria-label="切换试听音轨">
+              <button id="listen-source" type="button" aria-pressed="false">原声</button>
+              <button id="listen-output" type="button" aria-pressed="true">处理后</button>
+            </div>
+          </div>
+          <audio id="player" controls aria-label="试听"></audio>
           <a id="download" download="voicemorph.wav">下载 WAV</a>
         </section>
       </section>

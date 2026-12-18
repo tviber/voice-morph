@@ -18,7 +18,13 @@ import (
 	"voice-morph/engine"
 )
 
-const maxClipSeconds = 600
+const (
+	maxClipSeconds      = 600
+	minReferenceSeconds = 3
+	maxReferenceSeconds = 25 // Seed-VC v1 uses at most the first 25 seconds.
+	seedSampleRate      = 22050
+	maxSeedOutputBytes  = 64 * 1024 * 1024
+)
 
 // NeuralAvailable reports whether a local Seed-VC installation is configured.
 // It does not load models or verify Python dependencies.
@@ -99,11 +105,17 @@ func decodeClip(encoded string) ([]float32, int, error) {
 }
 
 func processPresetFile(ctx context.Context, source, reference, mode string, send func([]byte) error) (FileResult, error) {
+	if err := ctx.Err(); err != nil {
+		return FileResult{}, err
+	}
 	if mode != "child" && mode != "neural" {
 		return FileResult{}, errors.New("未知处理方式")
 	}
 	pcm, sr, err := decodeClip(source)
 	if err != nil {
+		return FileResult{}, err
+	}
+	if err := ctx.Err(); err != nil {
 		return FileResult{}, err
 	}
 	start := time.Now()
@@ -113,6 +125,9 @@ func processPresetFile(ctx context.Context, source, reference, mode string, send
 	if mode == "child" {
 		if sr != engine.SampleRate {
 			pcm = resampleTo(pcm, sr, engine.SampleRate)
+			if err := ctx.Err(); err != nil {
+				return FileResult{}, err
+			}
 		}
 		e := engine.New()
 		e.SetParams(engine.Presets[0].Params)
@@ -123,8 +138,8 @@ func processPresetFile(ctx context.Context, source, reference, mode string, send
 			return FileResult{}, fmt.Errorf("参考音频无效：%w", err)
 		}
 		refSeconds := float64(len(ref)) / float64(refRate)
-		if refSeconds < 3 || refSeconds > 30 {
-			return FileResult{}, errors.New("参考音频需要 3–30 秒")
+		if refSeconds < minReferenceSeconds || refSeconds > maxReferenceSeconds {
+			return FileResult{}, fmt.Errorf("参考音频需要 %d–%d 秒", minReferenceSeconds, maxReferenceSeconds)
 		}
 		output, outRate, err = convertSeed(ctx, pcm, sr, ref, refRate)
 		if err != nil {
@@ -173,6 +188,9 @@ func seedConfig() (dir, python string, err error) {
 }
 
 func convertSeed(ctx context.Context, source []float32, sourceRate int, ref []float32, refRate int) ([]float32, int, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, 0, err
+	}
 	dir, python, err := seedConfig()
 	if err != nil {
 		return nil, 0, err
@@ -190,9 +208,19 @@ func convertSeed(ctx context.Context, source []float32, sourceRate int, ref []fl
 		pcm  []float32
 		rate int
 	}{{sourcePath, source, sourceRate}, {refPath, ref, refRate}} {
-		if err := os.WriteFile(clip.path, engine.EncodeWAV(clip.pcm, clip.rate), 0600); err != nil {
+		if err := ctx.Err(); err != nil {
 			return nil, 0, err
 		}
+		wav := engine.EncodeWAV(clip.pcm, clip.rate)
+		if err := ctx.Err(); err != nil {
+			return nil, 0, err
+		}
+		if err := os.WriteFile(clip.path, wav, 0600); err != nil {
+			return nil, 0, err
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, 0, err
 	}
 	// Seed-VC v1 speech model. Keep source pitch and duration by default.
 	cmd := exec.CommandContext(ctx, python, "inference.py",
@@ -200,6 +228,9 @@ func convertSeed(ctx context.Context, source []float32, sourceRate int, ref []fl
 		"--diffusion-steps", "30", "--inference-cfg-rate", "0.7",
 		"--f0-condition", "False", "--fp16", "False")
 	cmd.Dir = dir
+	// Require a prewarmed Hugging Face cache; these library settings are not
+	// a network sandbox for the externally installed Python code.
+	cmd.Env = append(cmd.Environ(), "HF_HUB_OFFLINE=1", "TRANSFORMERS_OFFLINE=1")
 	logPath := filepath.Join(temp, "inference.log")
 	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
 	if err != nil {
@@ -222,24 +253,65 @@ func convertSeed(ctx context.Context, source []float32, sourceRate int, ref []fl
 		}
 		detail := strings.TrimSpace(strings.ToValidUTF8(string(logBytes), ""))
 		detail = strings.ReplaceAll(detail, temp, "[临时目录]")
-		return nil, 0, fmt.Errorf("Seed-VC 运行失败，请检查 Python 环境和模型。%s", detail)
+		return nil, 0, fmt.Errorf("Seed-VC 运行失败，请检查 Python 环境，并在应用外预先下载所需模型。%s", detail)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, 0, err
 	}
 	files, err := filepath.Glob(filepath.Join(outDir, "vc_*.wav"))
 	if err != nil || len(files) != 1 {
 		return nil, 0, errors.New("Seed-VC 未生成唯一的输出文件")
 	}
-	raw, err := os.ReadFile(files[0])
+	expectedSeconds := float64(len(source)) / float64(sourceRate)
+	return readSeedOutput(ctx, files[0], expectedSeconds)
+}
+
+func readSeedOutput(ctx context.Context, path string, expectedSeconds float64) ([]float32, int, error) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, 0, errors.New("Seed-VC 输出不是普通音频文件")
+	}
+	if info.Size() > maxSeedOutputBytes {
+		return nil, 0, errors.New("Seed-VC 输出文件过大")
+	}
+	f, err := os.Open(path)
 	if err != nil {
 		return nil, 0, err
 	}
+	defer f.Close()
+	if info, err = f.Stat(); err != nil || !info.Mode().IsRegular() {
+		return nil, 0, errors.New("Seed-VC 输出不是普通音频文件")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, 0, err
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, maxSeedOutputBytes+1))
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(raw) > maxSeedOutputBytes {
+		return nil, 0, errors.New("Seed-VC 输出文件过大")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, 0, err
+	}
 	pcm, sr, err := engine.DecodeWAV(raw)
-	if err != nil || len(pcm) == 0 {
+	if err != nil || len(pcm) == 0 || sr != seedSampleRate {
 		return nil, 0, errors.New("Seed-VC 输出音频无效")
+	}
+	// Keep length-adjust at 1.0. Allow some framing/padding difference while
+	// rejecting unexpectedly short or unrelated output from a bad runner.
+	outputSeconds := float64(len(pcm)) / float64(sr)
+	if math.Abs(outputSeconds-expectedSeconds) > max(2, expectedSeconds*0.05) {
+		return nil, 0, errors.New("Seed-VC 输出音频无效：时长与源音频不符")
 	}
 	for _, v := range pcm {
 		if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) {
 			return nil, 0, errors.New("Seed-VC 输出包含无效采样")
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, 0, err
 	}
 	return pcm, sr, nil
 }

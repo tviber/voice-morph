@@ -1,4 +1,4 @@
-import { decodeFile } from "./audio-file";
+import { audioBlob, decodeFile, MAX_REFERENCE_SECONDS, outputFilename, PREVIEW_SECONDS, validateFile } from "./audio-file";
 import { inApp, processAudio, type Mode } from "./bridge";
 import { Morpher } from "./mygo";
 
@@ -6,20 +6,26 @@ const el = <T extends HTMLElement>(selector: string) => document.querySelector<T
 const sourceInput = el<HTMLInputElement>("#source");
 const referenceInput = el<HTMLInputElement>("#reference");
 const process = el<HTMLButtonElement>("#process");
+const preview = el<HTMLButtonElement>("#preview");
 const status = el("#status");
 const cancel = el<HTMLButtonElement>("#cancel");
 const player = el<HTMLAudioElement>("#player");
 const download = el<HTMLAnchorElement>("#download");
 const result = el("#result");
 const zone = el("#source-zone");
+const audition = { source: el<HTMLButtonElement>("#listen-source"), output: el<HTMLButtonElement>("#listen-output") };
 const modes = [...document.querySelectorAll<HTMLInputElement>('input[name="mode"]')];
+type Job = { id: string; control: AbortController; bridgeStarted: boolean };
+type Track = keyof typeof audition;
 let source: File | undefined;
 let reference: File | undefined;
-let busy = false;
-let resultUrl: string | undefined;
-let neuralAvailable = false;
-let activeJob: string | undefined;
-let canceled = false;
+let job: Job | undefined;
+let urls: Record<Track, string> | undefined;
+let track: Track = "output";
+let pending: { time: number; resume: boolean } | undefined;
+let trackEpoch = 0;
+let neuralConfigured = false;
+let probing = inApp;
 
 function mode(): Mode {
   return modes.find(input => input.checked)?.value === "neural" ? "neural" : "child";
@@ -30,33 +36,72 @@ function message(text: string, error = false) {
   status.classList.toggle("error", error);
 }
 
-function clearResult() {
+function resetPlayback() {
+  trackEpoch++;
+  pending = undefined;
+  player.onloadedmetadata = null;
   player.pause();
   player.removeAttribute("src");
+  player.load();
+}
+
+function clearResult() {
+  resetPlayback();
   download.removeAttribute("href");
-  if (resultUrl) URL.revokeObjectURL(resultUrl);
-  resultUrl = undefined;
+  if (urls) Object.values(urls).forEach(url => URL.revokeObjectURL(url));
+  urls = undefined;
   result.hidden = true;
+}
+
+function listen(next: Track, initial = false) {
+  if (!urls || (!initial && track === next)) return;
+  const url = urls[next];
+  const position = initial ? { time: 0, resume: false }
+    : pending ?? { time: Number.isFinite(player.currentTime) ? player.currentTime : 0, resume: !player.paused && !player.ended };
+  const epoch = ++trackEpoch;
+  pending = position;
+  track = next;
+  for (const name of ["source", "output"] as const) audition[name].setAttribute("aria-pressed", String(name === track));
+  player.pause();
+  player.onloadedmetadata = () => {
+    if (epoch !== trackEpoch || player.currentSrc !== url) return;
+    pending = undefined;
+    const duration = Number.isFinite(player.duration) ? player.duration : position.time;
+    player.currentTime = Math.min(position.time, duration);
+    if (position.resume && position.time < duration) void player.play().catch(() => {});
+  };
+  player.src = url;
+  player.load();
 }
 
 function refresh() {
   const neural = mode() === "neural";
+  const ready = inApp && !!source && (!neural || (neuralConfigured && !!reference));
   el("#reference-wrap").hidden = !neural;
-  el("#source-name").textContent = source?.name ?? "选择音频文件";
-  el("#reference-name").textContent = reference?.name ?? "选择一段清晰的参考音频（3–30 秒）";
-  process.disabled = busy || !source || (neural && (!reference || !neuralAvailable)) || !inApp;
-  process.hidden = busy;
-  cancel.hidden = !busy;
-  sourceInput.disabled = referenceInput.disabled = busy;
-  modes.forEach(input => input.disabled = busy);
-  el("#neural-note").textContent = neuralAvailable
-    ? "请使用本人或已获授权的声音。首次运行可能需要下载模型。"
-    : "需要配置本机 Seed-VC，见 docs/neural-setup.md。";
+  el("#source-name").textContent = source?.name ?? "打开音频";
+  el("#source-hint").textContent = source ? "点击或拖入文件更换" : "选择或拖入音频 · 最长 10 分钟";
+  el("#reference-name").textContent = reference?.name ?? `选择 3–${MAX_REFERENCE_SECONDS} 秒参考音频`;
+  process.disabled = preview.disabled = !!job || !ready;
+  process.textContent = neural ? "处理整段" : "开始处理";
+  preview.textContent = `试听前 ${PREVIEW_SECONDS} 秒`;
+  process.hidden = !!job;
+  preview.hidden = !!job || !neural;
+  cancel.hidden = !job;
+  cancel.disabled = !!job?.control.signal.aborted;
+  sourceInput.disabled = referenceInput.disabled = !!job;
+  modes.forEach(input => input.disabled = !!job);
+  el("#neural-note").textContent = !inApp ? "请在桌面应用中使用。"
+    : probing ? "正在检查 Seed-VC…"
+    : neuralConfigured ? "请选择本人或已获授权的声音。"
+    : "未找到 Seed-VC。请配置后重启 VoiceMorph。";
 }
 
-function choose(file?: File) {
-  if (!file || busy) return;
-  source = file;
+function choose(file: File | undefined, isReference = false) {
+  if (!file || job) return;
+  try { validateFile(file); }
+  catch (error) { message(error instanceof Error ? error.message : "无法打开文件。", true); return; }
+  if (isReference) reference = file;
+  else source = file;
   clearResult();
   message("");
   refresh();
@@ -67,11 +112,8 @@ sourceInput.onchange = () => {
   sourceInput.value = "";
 };
 referenceInput.onchange = () => {
-  reference = referenceInput.files?.[0];
+  choose(referenceInput.files?.[0], true);
   referenceInput.value = "";
-  clearResult();
-  message("");
-  refresh();
 };
 modes.forEach(input => input.addEventListener("change", () => {
   clearResult();
@@ -80,7 +122,7 @@ modes.forEach(input => input.addEventListener("change", () => {
 }));
 zone.ondragover = event => {
   event.preventDefault();
-  if (!busy) zone.classList.add("drag");
+  if (!job) zone.classList.add("drag");
 };
 zone.ondragleave = () => zone.classList.remove("drag");
 zone.ondrop = event => {
@@ -89,59 +131,66 @@ zone.ondrop = event => {
   choose(event.dataTransfer?.files[0]);
 };
 
-process.onclick = async () => {
-  if (!source || busy || (mode() === "neural" && (!reference || !neuralAvailable))) return;
+async function render(sample: boolean) {
+  const selected = source;
   const selectedMode = mode();
-  const jobID = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  activeJob = jobID;
-  canceled = false;
-  busy = true;
+  const selectedReference = reference;
+  if (!inApp || !selected || job || (selectedMode === "neural" && (!selectedReference || !neuralConfigured))) return;
+  const current: Job = { id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, control: new AbortController(), bridgeStarted: false };
+  job = current;
+  const signal = current.control.signal;
   clearResult();
-  message(selectedMode === "neural" ? "正在运行神经转换，首次运行可能较慢…" : "正在处理音频…");
+  message("正在读取音频…");
   refresh();
   try {
-    const wav = await decodeFile(source);
-    const target = selectedMode === "neural" ? await decodeFile(reference!, true) : undefined;
-    if (canceled) return;
-    const blob = await processAudio(jobID, wav, target, selectedMode);
-    if (canceled) return;
-    resultUrl = URL.createObjectURL(blob);
-    player.src = download.href = resultUrl;
-    download.download = `voicemorph-${selectedMode}.wav`;
+    const wav = await decodeFile(selected, false, sample, signal);
+    const target = selectedMode === "neural" && selectedReference
+      ? await decodeFile(selectedReference, true, false, signal) : undefined;
+    signal.throwIfAborted();
+    message(selectedMode === "neural" ? sample ? "正在转换试听片段…" : "正在转换整段音频…" : "正在生成童声…");
+    current.bridgeStarted = true;
+    const { blob, metadata } = await processAudio(current.id, wav, target, selectedMode);
+    signal.throwIfAborted();
+    urls = { source: URL.createObjectURL(sample ? audioBlob(wav) : selected), output: URL.createObjectURL(blob) };
+    download.href = urls.output;
+    download.download = outputFilename(selected.name, selectedMode, sample);
+    download.textContent = sample ? "下载试听 WAV" : "下载 WAV";
+    el("#result-title").textContent = sample ? "试听片段" : "处理结果";
+    el("#result-info").textContent = `${sample ? "源片段" : "原音"} ${metadata.seconds.toFixed(1)} 秒 · 输出 ${metadata.outHz / 1000} kHz 单声道 WAV`;
     result.hidden = false;
-    message("处理完成。");
+    listen("output", true);
+    message("");
   } catch (error) {
-    if (!canceled) message(error instanceof Error ? error.message : "处理失败，请重试。", true);
+    if (!signal.aborted) message(error instanceof Error ? error.message : "处理失败，请重试。", true);
   } finally {
-    if (canceled) message("处理已取消。");
-    activeJob = undefined;
-    busy = false;
-    cancel.disabled = false;
+    if (signal.aborted) message("已取消。");
+    job = undefined;
     refresh();
   }
-};
+}
 
-cancel.onclick = async () => {
-  if (!activeJob) return;
-  canceled = true;
-  cancel.disabled = true;
-  message("正在取消处理…");
-  try {
-    await Morpher.cancelProcessing(activeJob);
-  } catch {
-    canceled = false;
-    cancel.disabled = false;
-    message("无法取消，请等待处理完成。", true);
+process.onclick = () => void render(false);
+preview.onclick = () => void render(true);
+cancel.onclick = () => {
+  const current = job;
+  if (!current || current.control.signal.aborted) return;
+  current.control.abort();
+  message("正在取消…");
+  refresh();
+  if (current.bridgeStarted) {
+    void Morpher.cancelProcessing(current.id).catch(() => {
+      if (job === current) message("正在结束当前处理，不会保存这次结果。");
+    });
   }
 };
+audition.source.onclick = () => listen("source");
+audition.output.onclick = () => listen("output");
 
 window.addEventListener("pagehide", clearResult);
 refresh();
 if (inApp) {
-  void Morpher.neuralAvailable().then(available => {
-    neuralAvailable = available;
-    refresh();
-  }).catch(() => refresh());
+  void Morpher.neuralAvailable().then(value => { neuralConfigured = value; })
+    .catch(() => {}).finally(() => { probing = false; refresh(); });
 } else {
-  message("当前为网页预览，请在桌面应用中处理音频。");
+  message("请在 VoiceMorph 桌面应用中处理音频。");
 }
