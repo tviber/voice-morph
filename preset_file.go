@@ -21,7 +21,8 @@ import (
 const (
 	maxClipSeconds      = 600
 	minReferenceSeconds = 3
-	maxReferenceSeconds = 25 // Seed-VC v1 uses at most the first 25 seconds.
+	maxReferenceSeconds = 25 // Both Seed-VC entry points limit the reference.
+	accentMode          = "neural-accent"
 	seedSampleRate      = 22050
 	maxSeedOutputBytes  = 64 * 1024 * 1024
 )
@@ -29,7 +30,13 @@ const (
 // NeuralAvailable reports whether a local Seed-VC installation is configured.
 // It does not load models or verify Python dependencies.
 func (m *Morpher) NeuralAvailable() bool {
-	_, _, err := seedConfig()
+	_, _, err := seedConfig(false)
+	return err == nil
+}
+
+// NeuralAccentAvailable reports whether the local Seed-VC v2 runner is configured.
+func (m *Morpher) NeuralAccentAvailable() bool {
+	_, _, err := seedConfig(true)
 	return err == nil
 }
 
@@ -108,7 +115,7 @@ func processPresetFile(ctx context.Context, source, reference, mode string, send
 	if err := ctx.Err(); err != nil {
 		return FileResult{}, err
 	}
-	if mode != "child" && mode != "neural" {
+	if mode != "child" && mode != "neural" && mode != accentMode {
 		return FileResult{}, errors.New("未知处理方式")
 	}
 	pcm, sr, err := decodeClip(source)
@@ -141,7 +148,7 @@ func processPresetFile(ctx context.Context, source, reference, mode string, send
 		if refSeconds < minReferenceSeconds || refSeconds > maxReferenceSeconds {
 			return FileResult{}, fmt.Errorf("参考音频需要 %d–%d 秒", minReferenceSeconds, maxReferenceSeconds)
 		}
-		output, outRate, err = convertSeed(ctx, pcm, sr, ref, refRate)
+		output, outRate, err = convertSeed(ctx, pcm, sr, ref, refRate, mode == accentMode)
 		if err != nil {
 			return FileResult{}, err
 		}
@@ -164,7 +171,14 @@ func processPresetFile(ctx context.Context, source, reference, mode string, send
 
 // Seed-VC remains an external installation with its own Python environment
 // and model cache. Paths are provided by the operator when launching the app.
-func seedConfig() (dir, python string, err error) {
+func seedScript(accent bool) string {
+	if accent {
+		return "inference_v2.py"
+	}
+	return "inference.py"
+}
+
+func seedConfig(accent bool) (dir, python string, err error) {
 	dir = os.Getenv("VOICEMORPH_SEED_VC_DIR")
 	python = os.Getenv("VOICEMORPH_SEED_VC_PYTHON")
 	if dir == "" || python == "" {
@@ -178,7 +192,7 @@ func seedConfig() (dir, python string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	for _, path := range []string{filepath.Join(dir, "inference.py"), python} {
+	for _, path := range []string{filepath.Join(dir, seedScript(accent)), python} {
 		info, statErr := os.Stat(path)
 		if statErr != nil || !info.Mode().IsRegular() {
 			return "", "", errors.New("Seed-VC 路径无效，见 docs/neural-setup.md")
@@ -187,12 +201,15 @@ func seedConfig() (dir, python string, err error) {
 	return dir, python, nil
 }
 
-func convertSeed(ctx context.Context, source []float32, sourceRate int, ref []float32, refRate int) ([]float32, int, error) {
+func convertSeed(ctx context.Context, source []float32, sourceRate int, ref []float32, refRate int, accent bool) ([]float32, int, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, 0, err
 	}
-	dir, python, err := seedConfig()
+	dir, python, err := seedConfig(accent)
 	if err != nil {
+		if accent {
+			return nil, 0, errors.New("请先配置本机 Seed-VC v2，见 docs/neural-setup.md")
+		}
 		return nil, 0, err
 	}
 	temp, err := os.MkdirTemp("", "voicemorph-seed-")
@@ -222,11 +239,14 @@ func convertSeed(ctx context.Context, source []float32, sourceRate int, ref []fl
 	if err := ctx.Err(); err != nil {
 		return nil, 0, err
 	}
-	// Seed-VC v1 speech model. Keep source pitch and duration by default.
-	cmd := exec.CommandContext(ctx, python, "inference.py",
-		"--source", sourcePath, "--target", refPath, "--output", outDir,
-		"--diffusion-steps", "30", "--inference-cfg-rate", "0.7",
-		"--f0-condition", "False", "--fp16", "False")
+	args := []string{seedScript(accent), "--source", sourcePath, "--target", refPath, "--output", outDir,
+		"--diffusion-steps", "30", "--length-adjust", "1.0"}
+	if accent {
+		args = append(args, "--convert-style", "true", "--intelligibility-cfg-rate", "0.7", "--similarity-cfg-rate", "0.7")
+	} else {
+		args = append(args, "--inference-cfg-rate", "0.7", "--f0-condition", "False", "--fp16", "False")
+	}
+	cmd := exec.CommandContext(ctx, python, args...)
 	cmd.Dir = dir
 	// Require a prewarmed Hugging Face cache; these library settings are not
 	// a network sandbox for the externally installed Python code.
@@ -263,10 +283,15 @@ func convertSeed(ctx context.Context, source []float32, sourceRate int, ref []fl
 		return nil, 0, errors.New("Seed-VC 未生成唯一的输出文件")
 	}
 	expectedSeconds := float64(len(source)) / float64(sourceRate)
-	return readSeedOutput(ctx, files[0], expectedSeconds)
+	pcm, rate, err := readSeedOutput(ctx, files[0], expectedSeconds, accent)
+	if err != nil || !accent {
+		return pcm, rate, err
+	}
+	pcm, err = alignAccentTiming(ctx, source, sourceRate, pcm, rate)
+	return pcm, rate, err
 }
 
-func readSeedOutput(ctx context.Context, path string, expectedSeconds float64) ([]float32, int, error) {
+func readSeedOutput(ctx context.Context, path string, expectedSeconds float64, accent bool) ([]float32, int, error) {
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() {
 		return nil, 0, errors.New("Seed-VC 输出不是普通音频文件")
@@ -302,7 +327,9 @@ func readSeedOutput(ctx context.Context, path string, expectedSeconds float64) (
 	// Keep length-adjust at 1.0. Allow some framing/padding difference while
 	// rejecting unexpectedly short or unrelated output from a bad runner.
 	outputSeconds := float64(len(pcm)) / float64(sr)
-	if math.Abs(outputSeconds-expectedSeconds) > max(2, expectedSeconds*0.05) {
+	drift := math.Abs(outputSeconds - expectedSeconds)
+	if (!accent && drift > max(2, expectedSeconds*0.05)) ||
+		(accent && (outputSeconds < expectedSeconds*0.8 || outputSeconds > expectedSeconds*1.2)) {
 		return nil, 0, errors.New("Seed-VC 输出音频无效：时长与源音频不符")
 	}
 	for _, v := range pcm {

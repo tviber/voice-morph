@@ -66,3 +66,9 @@ audio { display: block; width: 100%; }
 #cancel { color: #394b63; background: #f5f8fc; border-color: #d4deec; }
 #cancel:disabled { cursor: wait; color: #546983; }
 #status { white-space: pre-wrap; }
+
+.accent { display: flex; align-items: center; gap: 8px; min-height: 36px; margin-top: 6px; font-size: 14px; cursor: pointer; }
+.accent input { accent-color: #2463db; margin: 0; }
+.accent input:focus-visible { outline: 1px solid #2463db; outline-offset: 2px; }
+.accent:has(input:disabled) { color: #64748b; cursor: default; }
+#accent-note { margin-top: 0; }

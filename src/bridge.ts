@@ -2,7 +2,7 @@ import { Channel, isMyGo } from "mygo-runtime";
 import { Morpher } from "./mygo";
 import { b64Encode, b64ToBytes } from "./pcm";
 
-export type Mode = "child" | "neural";
+export type Mode = "child" | "neural" | "neural-accent";
 export const inApp = isMyGo();
 
 export async function processAudio(jobID: string, source: Uint8Array, reference: Uint8Array | undefined, mode: Mode) {
