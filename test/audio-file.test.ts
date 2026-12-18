@@ -19,6 +19,8 @@ test("checks file size without opening data", () => {
 
 test("keeps the source name and makes previews distinct", () => {
   expect(outputFilename("第1集.take02.m4a", "neural", false)).toBe("第1集.take02-音色转换.wav");
+  expect(outputFilename("第1集.take02.m4a", "neural-accent", true)).toBe("第1集.take02-口音试听.wav");
+  expect(outputFilename("第1集.take02.m4a", "neural-accent", false)).toBe("第1集.take02-口音转换.wav");
   expect(outputFilename("第1集.take02.m4a", "neural", true)).toBe("第1集.take02-音色试听.wav");
   expect(outputFilename(".wav", "child", false)).toBe("VoiceMorph-童声.wav");
   expect(outputFilename("a:b/c?", "child", false)).toBe("a_b_c_-童声.wav");

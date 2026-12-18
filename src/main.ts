@@ -5,6 +5,7 @@ import { Morpher } from "./mygo";
 const el = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const sourceInput = el<HTMLInputElement>("#source");
 const referenceInput = el<HTMLInputElement>("#reference");
+const accentInput = el<HTMLInputElement>("#accent");
 const process = el<HTMLButtonElement>("#process");
 const preview = el<HTMLButtonElement>("#preview");
 const status = el("#status");
@@ -25,10 +26,16 @@ let track: Track = "output";
 let pending: { time: number; resume: boolean } | undefined;
 let trackEpoch = 0;
 let neuralConfigured = false;
+let accentConfigured = false;
 let probing = inApp;
 
 function mode(): Mode {
-  return modes.find(input => input.checked)?.value === "neural" ? "neural" : "child";
+  if (modes.find(input => input.checked)?.value !== "neural") return "child";
+  return accentInput.checked ? "neural-accent" : "neural";
+}
+
+function configured(selected: Mode) {
+  return selected === "child" || (selected === "neural-accent" ? accentConfigured : neuralConfigured);
 }
 
 function message(text: string, error = false) {
@@ -75,8 +82,9 @@ function listen(next: Track, initial = false) {
 }
 
 function refresh() {
-  const neural = mode() === "neural";
-  const ready = inApp && !!source && (!neural || (neuralConfigured && !!reference));
+  const selected = mode();
+  const neural = selected !== "child";
+  const ready = inApp && !!source && configured(selected) && (!neural || !!reference);
   el("#reference-wrap").hidden = !neural;
   el("#source-name").textContent = source?.name ?? "打开音频";
   el("#source-hint").textContent = source ? "点击或拖入文件更换" : "选择或拖入音频 · 最长 10 分钟";
@@ -90,9 +98,11 @@ function refresh() {
   cancel.disabled = !!job?.control.signal.aborted;
   sourceInput.disabled = referenceInput.disabled = !!job;
   modes.forEach(input => input.disabled = !!job);
+  accentInput.disabled = !!job || !inApp || probing || !accentConfigured;
+  el("#accent-note").hidden = !inApp || probing || accentConfigured;
   el("#neural-note").textContent = !inApp ? "请在桌面应用中使用。"
     : probing ? "正在检查 Seed-VC…"
-    : neuralConfigured ? "请选择本人或已获授权的声音。"
+    : configured(selected) ? "请选择本人或已获授权的声音。"
     : "未找到 Seed-VC。请配置后重启 VoiceMorph。";
 }
 
@@ -115,7 +125,7 @@ referenceInput.onchange = () => {
   choose(referenceInput.files?.[0], true);
   referenceInput.value = "";
 };
-modes.forEach(input => input.addEventListener("change", () => {
+[...modes, accentInput].forEach(input => input.addEventListener("change", () => {
   clearResult();
   message("");
   refresh();
@@ -135,7 +145,7 @@ async function render(sample: boolean) {
   const selected = source;
   const selectedMode = mode();
   const selectedReference = reference;
-  if (!inApp || !selected || job || (selectedMode === "neural" && (!selectedReference || !neuralConfigured))) return;
+  if (!inApp || !selected || job || (!configured(selectedMode) || (selectedMode !== "child" && !selectedReference))) return;
   const current: Job = { id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, control: new AbortController(), bridgeStarted: false };
   job = current;
   const signal = current.control.signal;
@@ -144,10 +154,12 @@ async function render(sample: boolean) {
   refresh();
   try {
     const wav = await decodeFile(selected, false, sample, signal);
-    const target = selectedMode === "neural" && selectedReference
+    const target = selectedMode !== "child" && selectedReference
       ? await decodeFile(selectedReference, true, false, signal) : undefined;
     signal.throwIfAborted();
-    message(selectedMode === "neural" ? sample ? "正在转换试听片段…" : "正在转换整段音频…" : "正在生成童声…");
+    message(selectedMode === "child" ? "正在生成童声…"
+      : selectedMode === "neural-accent" ? (sample ? "正在生成口音试听…" : "正在转换整段口音…")
+        : sample ? "正在转换试听片段…" : "正在转换整段音频…");
     current.bridgeStarted = true;
     const { blob, metadata } = await processAudio(current.id, wav, target, selectedMode);
     signal.throwIfAborted();
@@ -155,7 +167,7 @@ async function render(sample: boolean) {
     download.href = urls.output;
     download.download = outputFilename(selected.name, selectedMode, sample);
     download.textContent = sample ? "下载试听 WAV" : "下载 WAV";
-    el("#result-title").textContent = sample ? "试听片段" : "处理结果";
+    el("#result-title").textContent = selectedMode === "neural-accent" ? (sample ? "口音试听" : "口音转换") : sample ? "试听片段" : "处理结果";
     el("#result-info").textContent = `${sample ? "源片段" : "原音"} ${metadata.seconds.toFixed(1)} 秒 · 输出 ${metadata.outHz / 1000} kHz 单声道 WAV`;
     result.hidden = false;
     listen("output", true);
@@ -189,8 +201,12 @@ audition.output.onclick = () => listen("output");
 window.addEventListener("pagehide", clearResult);
 refresh();
 if (inApp) {
-  void Morpher.neuralAvailable().then(value => { neuralConfigured = value; })
-    .catch(() => {}).finally(() => { probing = false; refresh(); });
+  void Promise.allSettled([Morpher.neuralAvailable(), Morpher.neuralAccentAvailable()]).then(([voice, accent]) => {
+    neuralConfigured = voice.status === "fulfilled" && voice.value;
+    accentConfigured = accent.status === "fulfilled" && accent.value;
+    probing = false;
+    refresh();
+  });
 } else {
   message("请在 VoiceMorph 桌面应用中处理音频。");
 }

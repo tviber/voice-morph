@@ -46,6 +46,11 @@
             <span id="reference-name">选择 3–25 秒参考音频</span>
             <input id="reference" aria-label="目标声音参考" type="file" accept="audio/*" />
           </label>
+          <label class="accent" for="accent">
+            <input id="accent" type="checkbox" autocomplete="off" aria-describedby="accent-note" disabled />
+            <span>同时调整口音</span>
+          </label>
+          <p id="accent-note" class="note" hidden>口音转换需要 Seed-VC v2。</p>
           <p id="neural-note" class="note"></p>
         </div>
         <div class="job-actions">

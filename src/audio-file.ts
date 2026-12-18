@@ -18,9 +18,9 @@ export function validateFile(file: Pick<File, "size">) {
   if (file.size > MAX_FILE_BYTES) throw new Error("请选择 75 MB 以内的文件。");
 }
 
-export function outputFilename(name: string, mode: "child" | "neural", preview: boolean) {
+export function outputFilename(name: string, mode: "child" | "neural" | "neural-accent", preview: boolean) {
   const stem = name.replace(/\.[^.]+$/, "").replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_").trim().slice(0, 96).replace(/[. ]+$/, "");
-  return `${stem || "VoiceMorph"}-${mode === "child" ? "童声" : preview ? "音色试听" : "音色转换"}.wav`;
+  return `${stem || "VoiceMorph"}-${mode === "child" ? "童声" : mode === "neural-accent" ? (preview ? "口音试听" : "口音转换") : preview ? "音色试听" : "音色转换"}.wav`;
 }
 
 export function audioBlob(wav: Uint8Array) {

@@ -18,6 +18,8 @@ export interface FileResult {
 export const Morpher = {
   /** CancelProcessing requests cancellation of the current file job. */
   cancelProcessing: bind<[string], void>("Morpher.CancelProcessing", (jobID: string) => [jobID]),
+  /** NeuralAccentAvailable reports whether the local Seed-VC v2 runner is configured. */
+  neuralAccentAvailable: bind<[], boolean>("Morpher.NeuralAccentAvailable", () => []),
   /**
    * NeuralAvailable reports whether a local Seed-VC installation is configured.
    * It does not load models or verify Python dependencies.

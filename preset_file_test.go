@@ -21,7 +21,7 @@ const fakeSeedHz = 22050
 // The test executable stands in for external Python. Exercise real child
 // execution and temporary WAVs without Python, model files, or network access.
 func TestMain(m *testing.M) {
-	if mode := os.Getenv("VOICEMORPH_TEST_SEED"); mode != "" && len(os.Args) > 1 && os.Args[1] == "inference.py" {
+	if mode := os.Getenv("VOICEMORPH_TEST_SEED"); mode != "" && len(os.Args) > 1 && (os.Args[1] == seedScript(false) || os.Args[1] == seedScript(true)) {
 		os.Exit(fakeSeedMain(mode))
 	}
 	os.Exit(m.Run())
@@ -32,7 +32,13 @@ func fakeSeedMain(mode string) int {
 	for i := 2; i+1 < len(os.Args); i += 2 {
 		args[os.Args[i]] = os.Args[i+1]
 	}
-	if args["--f0-condition"] != "False" || args["--diffusion-steps"] != "30" ||
+	accent := os.Args[1] == seedScript(true)
+	valid := args["--f0-condition"] == "False" && args["--convert-style"] == ""
+	if accent {
+		valid = args["--convert-style"] == "true" && args["--intelligibility-cfg-rate"] == "0.7" &&
+			args["--similarity-cfg-rate"] == "0.7" && args["--f0-condition"] == ""
+	}
+	if !valid || args["--diffusion-steps"] != "30" || args["--length-adjust"] != "1.0" ||
 		os.Getenv("HF_HUB_OFFLINE") != "1" || os.Getenv("TRANSFORMERS_OFFLINE") != "1" {
 		_, _ = os.Stderr.WriteString("unexpected Seed arguments or online environment")
 		return 2
@@ -63,13 +69,22 @@ func fakeSeedMain(mode string) int {
 	if mode == "no-output" {
 		return 0
 	}
-	out := filepath.Join(outDir, "vc_source_reference.wav")
+	prefix := "vc_"
+	if accent {
+		prefix = "vc_v2_"
+	}
+	out := filepath.Join(outDir, prefix+"source_reference.wav")
 	rate, frames := fakeSeedHz, len(pcm)*fakeSeedHz/sr
 	switch mode {
 	case "wrong-rate":
 		rate = 48000
 	case "wrong-duration":
 		frames *= 8
+	case "accent-small-drift":
+		if !accent {
+			return 12
+		}
+		frames = frames * 11 / 10
 	case "directory":
 		if os.Mkdir(out, 0700) != nil {
 			return 8
@@ -289,5 +304,44 @@ func TestChildAndSendFailure(t *testing.T) {
 	_, err = processPresetFile(context.Background(), clip(1), "", "child", func([]byte) error { return want })
 	if !errors.Is(err, want) {
 		t.Fatalf("expected send error, got %v", err)
+	}
+}
+
+func TestSeedAccentModeUsesV2AndAlignsOutput(t *testing.T) {
+	fakeSeed(t, "accent-small-drift")
+	m := &Morpher{}
+	if !m.NeuralAvailable() || m.NeuralAccentAvailable() {
+		t.Fatal("the v1 runner must not enable v2")
+	}
+	_, err := processPresetFile(context.Background(), clip(2), clip(3), accentMode, func([]byte) error {
+		t.Error("missing v2 should not stream output")
+		return nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "v2") {
+		t.Fatalf("expected explicit v2 setup error, got %v", err)
+	}
+	dir := os.Getenv("VOICEMORPH_SEED_VC_DIR")
+	if err := os.WriteFile(filepath.Join(dir, seedScript(true)), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if !m.NeuralAccentAvailable() {
+		t.Fatal("v2 runner missing from probe")
+	}
+	var got bytes.Buffer
+	meta, err := processPresetFile(context.Background(), clip(2), clip(3), accentMode, func(b []byte) error {
+		_, err := got.Write(b)
+		return err
+	})
+	pcm, sr, decodeErr := engine.DecodeWAV(got.Bytes())
+	if err != nil || decodeErr != nil || sr != fakeSeedHz || len(pcm) != 2*fakeSeedHz || meta.OutHz != fakeSeedHz {
+		t.Fatalf("v2 did not match source timing: %v %v, %d, %d, %+v", err, decodeErr, sr, len(pcm), meta)
+	}
+	t.Setenv("VOICEMORPH_TEST_SEED", "wrong-duration")
+	got.Reset()
+	if _, err := processPresetFile(context.Background(), clip(2), clip(3), accentMode, func(b []byte) error {
+		_, err := got.Write(b)
+		return err
+	}); err == nil || got.Len() != 0 {
+		t.Fatal("large v2 timing drift must not stream audio")
 	}
 }
