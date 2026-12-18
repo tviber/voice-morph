@@ -29,4 +29,4 @@ hdiutil verify voicemorph-*.dmg
 shasum -a 256 voicemorph-*.dmg > SHA256SUMS
 ```
 
-确认 `Authority` 为预期的 Developer ID、Gatekeeper 返回 `accepted`，并进行 BlackHole 2ch 试录。如需自动分发公证包，应先配置可信签名环境并更新 CI，而不是替换已发布版本的文件。
+确认 `Authority` 为预期的 Developer ID、Gatekeeper 返回 `accepted`。如需自动分发公证包，应先配置可信签名环境并更新 CI，而不是替换已发布版本的文件。

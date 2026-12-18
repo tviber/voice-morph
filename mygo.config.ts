@@ -10,20 +10,16 @@ export default {
   buildCommand: "bun run build:web",
   frontendDist: "dist",
   bindings: "src/mygo.ts",
-  i18n: { dir: "locales", source: "zh-Hans" },
   out: "build",
   resources: ["LICENSE"],
   macos: {
     // One universal disk image for Intel and Apple Silicon.
     minimumSystemVersion: "13.0",
-    entitlements: "packaging/microphone.plist",
     signingIdentity: process.env.VOICEMORPH_SIGN_IDENTITY,
     notarize: process.env.VOICEMORPH_NOTARY_PROFILE
       ? { keychainProfile: process.env.VOICEMORPH_NOTARY_PROFILE }
       : undefined,
     infoPlist: {
-      NSMicrophoneUsageDescription:
-        "VoiceMorph 需要访问麦克风来做实时变声监听。",
       CFBundleDisplayName: "VoiceMorph 变声工坊",
     },
   },

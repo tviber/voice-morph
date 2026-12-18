@@ -68,7 +68,7 @@ jobs:
           set -euo pipefail
           test "$(go list -m -f '{{.Version}}' github.com/egoist/mygo)" = "v$(bun -p 'require("./package.json").dependencies["mygo-runtime"]')"
           bun run generate
-          git diff --exit-code -- locales/catalog_gen.go src/mygo.ts src/locales.ts
+          git diff --exit-code -- src/mygo.ts
           go tool mygo vet .
           go test ./...
           bun test

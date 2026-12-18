@@ -346,8 +346,8 @@ func TestSpeechPitchNeutral(t *testing.T) {
 func TestSpeechLegacySwitchStability(t *testing.T) {
 	in := burstTrack(700, 0.5, 240, 2160, SampleRate)
 	byID := map[string]Params{}
-	for _, pr := range Presets {
-		byID[pr.ID] = pr.Params
+	for id, p := range testVoiceParams() {
+		byID[id] = p
 	}
 	order := []string{"natural-woman", "woman", "natural-child", "child", "normal"}
 	e := New()
@@ -380,12 +380,7 @@ func TestSpeechLegacySwitchStability(t *testing.T) {
 func TestSpeechStreamingMatchesRender(t *testing.T) {
 	in := f32(glottal(func(t float64) float64 { return 120 + 60*t }, 0.7, SampleRate))
 	for _, id := range []string{"natural-woman", "natural-child"} {
-		var p Params
-		for _, pr := range Presets {
-			if pr.ID == id {
-				p = pr.Params
-			}
-		}
+		p := testVoiceParams()[id]
 		e := New()
 		e.SetParams(p)
 		full := e.Render(in)
@@ -419,12 +414,7 @@ func TestSpeechStreamingMatchesRender(t *testing.T) {
 func BenchmarkSpeechChainProcess(b *testing.B) {
 	b.ReportAllocs()
 	x, chunk := benchClip()
-	p := DefaultParams
-	for _, pr := range Presets {
-		if pr.ID == "natural-woman" {
-			p = pr.Params
-		}
-	}
+	p := testVoiceParams()["natural-woman"]
 	c := NewSpeechChain(p, SampleRate)
 	nchunks := len(x) / chunk
 	b.ResetTimer()

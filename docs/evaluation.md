@@ -25,11 +25,11 @@ go build ./cmd/voice-eval
   -report /tmp/voice-eval/slt/report.json \
   -blind /tmp/voice-eval/slt/index.html
 
-# A/B legacy "woman" against the new natural speech preset.
+# Render the fixed Children preset.
 ./voice-eval -in testdata/cmu-arctic-aew-a0004.wav \
-  -preset woman,natural-woman \
-  -report /tmp/voice-eval/aew-woman/report.json \
-  -blind /tmp/voice-eval/aew-woman/index.html
+  -preset child \
+  -report /tmp/voice-eval/aew-child/report.json \
+  -blind /tmp/voice-eval/aew-child/index.html
 
 # Render an explicit Params JSON and compare with a Praat/reference WAV.
 ./voice-eval -in input.wav -params params.json -reference praat-target.wav \
@@ -124,8 +124,8 @@ scaled to −23 dBFS with peaks capped at −1 dBFS — so a louder render
 cannot win preference votes on volume alone; the renders themselves and
 their reported RMS are left untouched. `-blind PATH.csv` writes the
 same manifest (with the real WAV paths) for spreadsheet tracking.
-Use `-preset woman,natural-woman` (or comma-separated equivalents) to
-compare the legacy alias against the speech-aware natural target.
+The only shipped DSP preset is `child`. Use `-params` to evaluate
+custom DSP settings. The neural desktop mode is evaluated separately.
 
 ## Bundled real-speech data
 
