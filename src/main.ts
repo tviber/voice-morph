@@ -1,499 +1,147 @@
-import { bridge, inApp } from "./bridge";
-import { matchingPreset } from "./audition";
-import { createParamWriter } from "./param-writer";
-import { ChunkSender, MonitorSupervisor, STALE } from "./monitor-queue";
-import type { MonitorResources } from "./monitor-queue";
-import { isCallError, onLocaleChange } from "mygo-runtime";
-import { messages, messagesIn, type Messages } from "./locales";
-import type { Params, State } from "./mygo";
+import { decodeFile } from "./audio-file";
+import { inApp, processAudio, type Mode } from "./bridge";
 import { Morpher } from "./mygo";
-import { f32ToB64, b64ToF32, rms } from "./pcm";
-import { bindFiles } from "./files";
-const workletUrl = "worklet.js"; // served from public/ beside index.html
 
-const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
+const el = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+const sourceInput = el<HTMLInputElement>("#source");
+const referenceInput = el<HTMLInputElement>("#reference");
+const process = el<HTMLButtonElement>("#process");
+const status = el("#status");
+const cancel = el<HTMLButtonElement>("#cancel");
+const player = el<HTMLAudioElement>("#player");
+const download = el<HTMLAnchorElement>("#download");
+const result = el("#result");
+const zone = el("#source-zone");
+const modes = [...document.querySelectorAll<HTMLInputElement>('input[name="mode"]')];
+let source: File | undefined;
+let reference: File | undefined;
+let busy = false;
+let resultUrl: string | undefined;
+let neuralAvailable = false;
+let activeJob: string | undefined;
+let canceled = false;
 
-// ── state ──────────────────────────────────────────────────────
-let state: State;
-let params: Params;
-let eqStage: "pre" | "post" = "pre";
-let text: Messages = messages;
-let languageTag = "zh-Hans";
-let currentMicStatus: "off" | "on" | "virtual" | "routeFailed" | "mock" | "error" = "off";
-let micDetail = "";
-let files: ReturnType<typeof bindFiles> | undefined;
-
-function showMicStatus(kind: typeof currentMicStatus, detail = "") {
-  currentMicStatus = kind;
-  micDetail = detail;
-  const el = $("#mic-status");
-  el.textContent = kind === "off" ? text.micOff()
-    : kind === "virtual" ? text.routeActive()
-    : kind === "routeFailed" ? text.routeFailed()
-    : kind === "on" ? text.micOn()
-    : kind === "mock" ? text.micMock()
-    : text.micError(detail);
+function mode(): Mode {
+  return modes.find(input => input.checked)?.value === "neural" ? "neural" : "child";
 }
 
-function translate(tag: string) {
-  languageTag = tag;
-  text = messagesIn(tag);
-  document.documentElement.lang = tag;
-  document.body.classList.toggle("english", tag === "en");
-  document.title = `VoiceMorph · ${text.liveTitle()}`;
-  document.querySelectorAll<HTMLElement>("[data-i18n]").forEach((el) => {
-    const key = el.dataset.i18n as keyof Messages;
-    const message = text[key];
-    if (typeof message === "function") el.textContent = (message as () => string)();
-  });
-  $("#bypass").title = text.bypassTip();
-  $("#monitor").textContent = monitor.pending ? text.monitorStarting()
-    : monitor.running ? text.monitorStop() : text.monitorStart();
-  reflectParams();
-  showMicStatus(currentMicStatus, micDetail);
-  files?.refresh();
-  showRtStats();
-  if (state) {
-    $("#latency").textContent = text.latency(String(Math.round(state.latencyMs)));
-    renderPresets();
-  }
+function message(text: string, error = false) {
+  status.textContent = text;
+  status.classList.toggle("error", error);
 }
 
-const PRESET_GLYPH: Record<string, string> = {
-  normal: "◦", low: "▾", giant: "⬣", demon: "♦",
-  woman: "❀", high: "▴", child: "✳", chipmunk: "✦",
-  "natural-woman": "❁", "natural-child": "✧",
+function clearResult() {
+  player.pause();
+  player.removeAttribute("src");
+  download.removeAttribute("href");
+  if (resultUrl) URL.revokeObjectURL(resultUrl);
+  resultUrl = undefined;
+  result.hidden = true;
+}
+
+function refresh() {
+  const neural = mode() === "neural";
+  el("#reference-wrap").hidden = !neural;
+  el("#source-name").textContent = source?.name ?? "选择音频文件";
+  el("#reference-name").textContent = reference?.name ?? "选择一段清晰的参考音频（3–30 秒）";
+  process.disabled = busy || !source || (neural && (!reference || !neuralAvailable)) || !inApp;
+  process.hidden = busy;
+  cancel.hidden = !busy;
+  sourceInput.disabled = referenceInput.disabled = busy;
+  modes.forEach(input => input.disabled = busy);
+  el("#neural-note").textContent = neuralAvailable
+    ? "请使用本人或已获授权的声音。首次运行可能需要下载模型。"
+    : "需要配置本机 Seed-VC，见 docs/neural-setup.md。";
+}
+
+function choose(file?: File) {
+  if (!file || busy) return;
+  source = file;
+  clearResult();
+  message("");
+  refresh();
+}
+
+sourceInput.onchange = () => {
+  choose(sourceInput.files?.[0]);
+  sourceInput.value = "";
 };
-const EN_HINTS: Record<string, string> = {
-  "warm-lecture": "Soft, warm delivery for longer lessons", "clear-demo": "Brighter consonants for walkthroughs",
-  "studio-narration": "Fuller, steadier narration", "casual-talk": "Light and expressive for Q&A",
-  normal: "Unprocessed", low: "Lower pitch", giant: "Low and wide", demon: "Deep formants",
-  woman: "Higher and lighter", high: "Pitch up", child: "High pitch and formants",
-  chipmunk: "Extreme high voice", "natural-woman": "Soft voice",
-  "natural-child": "Bright voice",
+referenceInput.onchange = () => {
+  reference = referenceInput.files?.[0];
+  referenceInput.value = "";
+  clearResult();
+  message("");
+  refresh();
+};
+modes.forEach(input => input.addEventListener("change", () => {
+  clearResult();
+  message("");
+  refresh();
+}));
+zone.ondragover = event => {
+  event.preventDefault();
+  if (!busy) zone.classList.add("drag");
+};
+zone.ondragleave = () => zone.classList.remove("drag");
+zone.ondrop = event => {
+  event.preventDefault();
+  zone.classList.remove("drag");
+  choose(event.dataTransfer?.files[0]);
 };
 
-const sendParams = createParamWriter(bridge.setParams, failed => {
-  $("#params-error").hidden = !failed;
-});
-
-function scheduleSend() {
-  markPreset();
-  sendParams(params, 120);
-}
-
-function applyVoice(voice: Params) {
-  params = structuredClone(voice);
-  reflectParams();
-  markPreset();
-  sendParams(params);
-}
-
-// ── UI construction ────────────────────────────────────────────
-async function init() {
-  state = await bridge.getState();
-  params = state.params;
-  const language = $<HTMLSelectElement>("#language");
-  const tag = await bridge.language();
-  language.value = tag;
-  translate(tag);
-  language.addEventListener("change", async () => {
-    const next = await bridge.setLanguage(language.value);
-    translate(next);
-  });
-  if (inApp) {
-    onLocaleChange((tag) => {
-      language.value = tag;
-      translate(tag);
-    });
+process.onclick = async () => {
+  if (!source || busy || (mode() === "neural" && (!reference || !neuralAvailable))) return;
+  const selectedMode = mode();
+  const jobID = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  activeJob = jobID;
+  canceled = false;
+  busy = true;
+  clearResult();
+  message(selectedMode === "neural" ? "正在运行神经转换，首次运行可能较慢…" : "正在处理音频…");
+  refresh();
+  try {
+    const wav = await decodeFile(source);
+    const target = selectedMode === "neural" ? await decodeFile(reference!, true) : undefined;
+    if (canceled) return;
+    const blob = await processAudio(jobID, wav, target, selectedMode);
+    if (canceled) return;
+    resultUrl = URL.createObjectURL(blob);
+    player.src = download.href = resultUrl;
+    download.download = `voicemorph-${selectedMode}.wav`;
+    result.hidden = false;
+    message("处理完成。");
+  } catch (error) {
+    if (!canceled) message(error instanceof Error ? error.message : "处理失败，请重试。", true);
+  } finally {
+    if (canceled) message("处理已取消。");
+    activeJob = undefined;
+    busy = false;
+    cancel.disabled = false;
+    refresh();
   }
+};
 
-  $("#platform").textContent = state.platform;
-  $("#engine-rate").textContent = `${state.sampleRate / 1000}kHz`;
-  $("#latency").textContent = text.latency(String(Math.round(state.latencyMs)));
-
-  bindFaders();
-  renderPresets();
-  renderEq();
-  bindMonitor();
-  files = bindFiles({
-    text: () => text,
-    params: () => params,
-    presets: state.presets,
-    apply: applyVoice,
-  });
-  reflectParams();
-  drawScope();
-}
-
-function renderPresets() {
-  const box = $("#presets");
-  box.innerHTML = "";
-  for (const p of state.presets) {
-    const b = document.createElement("button");
-    b.className = "preset";
-    b.dataset.id = p.id;
-    b.innerHTML = `
-      <span class="glyph">${PRESET_GLYPH[p.id] ?? "●"}</span>
-      <span class="p-name">${languageTag === "en" ? p.name : `${p.nameZh} <small>${p.name}</small>`}${p.experimental ? `<em class="exp">${text.experimental()}</em>` : ""}</span>
-      <span class="p-sub">${languageTag === "en" ? EN_HINTS[p.id] ?? "" : p.hint}</span>
-      <span class="p-vals">${p.params.targetF0 ? `F0 ${p.params.targetF0}` : `P${fmt(p.params.pitch)}`} T${fmt(p.params.timbre)}</span>`;
-    b.onclick = () => applyVoice(p.params);
-    box.appendChild(b);
+cancel.onclick = async () => {
+  if (!activeJob) return;
+  canceled = true;
+  cancel.disabled = true;
+  message("正在取消处理…");
+  try {
+    await Morpher.cancelProcessing(activeJob);
+  } catch {
+    canceled = false;
+    cancel.disabled = false;
+    message("无法取消，请等待处理完成。", true);
   }
-  markPreset();
+};
+
+window.addEventListener("pagehide", clearResult);
+refresh();
+if (inApp) {
+  void Morpher.neuralAvailable().then(available => {
+    neuralAvailable = available;
+    refresh();
+  }).catch(() => refresh());
+} else {
+  message("当前为网页预览，请在桌面应用中处理音频。");
 }
-
-function markPreset() {
-  const id = matchingPreset(params, state.presets)?.id;
-  document
-    .querySelectorAll(".preset")
-    .forEach((el) => el.classList.toggle("on", (el as HTMLElement).dataset.id === id));
-}
-
-const fmt = (v: number) => (v >= 0 ? "+" : "") + v.toFixed(2);
-
-function bindFaders() {
-  const pitch = $<HTMLInputElement>("#pitch");
-  const timbre = $<HTMLInputElement>("#timbre");
-  const strength = $<HTMLInputElement>("#strength");
-  const pitchRange = $<HTMLInputElement>("#pitch-range");
-  const targetF0 = $<HTMLInputElement>("#target-f0");
-  const formantShape = $<HTMLInputElement>("#formant-shape");
-  const speech = $<HTMLInputElement>("#speech");
-
-  // Dragging updates local values and readouts; commit on release ('change').
-  const on = (commit: boolean) => () => {
-    params.pitch = +pitch.value;
-    params.timbre = +timbre.value;
-    params.strength = +strength.value / 100;
-    params.pitchRange = +pitchRange.value;
-    params.targetF0 = normalizeTargetF0(+targetF0.value, params.targetF0);
-    params.formantShape = +formantShape.value;
-    reflectReadouts();
-    if (commit) scheduleSend();
-  };
-  for (const el of [pitch, timbre, strength, pitchRange, targetF0, formantShape]) {
-    el.addEventListener("input", on(false));
-    el.addEventListener("change", on(true));
-  }
-
-  speech.addEventListener("change", () => {
-    params.speech = speech.checked;
-    reflectSpeechMode();
-    scheduleSend();
-  });
-
-  $("#reset").onclick = () => {
-    params.pitch = params.timbre = 0;
-    params.strength = 1;
-    params.pitchRange = 1;
-    params.targetF0 = params.formantShape = 0;
-    reflectParams();
-    scheduleSend();
-  };
-
-  $("#bypass").addEventListener("click", () => {
-    params.bypass = !params.bypass;
-    reflectParams();
-    scheduleSend();
-  });
-}
-
-function normalizeTargetF0(value: number, previous: number): number {
-  // Skip the gap in either direction, including when using arrow keys.
-  if (value <= 0) return 0;
-  if (value < 70) return value < previous ? 0 : 70;
-  return Math.round(value);
-}
-
-function reflectSpeechMode() {
-  $<HTMLInputElement>("#speech").checked = params.speech;
-  $<HTMLFieldSetElement>("#speech-controls").disabled = !params.speech;
-  $("#speech-note").textContent = params.speech
-    ? text.speechOn()
-    : text.speechOff();
-}
-
-function reflectReadouts() {
-  $("#pitch-val").textContent = fmt(params.pitch);
-  $("#timbre-val").textContent = fmt(params.timbre);
-  $("#strength-val").textContent = `${Math.round(params.strength * 100)}%`;
-  $("#pitch-range-val").textContent = `${params.pitchRange.toFixed(2)}×`;
-  $("#target-f0-val").textContent = params.targetF0 === 0 ? text.auto() : `${params.targetF0} Hz`;
-  $("#formant-shape-val").textContent = fmt(params.formantShape);
-  $("#pitch-note").textContent = text.semitones(fmt(params.pitch * 12));
-  $<HTMLInputElement>("#target-f0").setAttribute("aria-valuetext", params.targetF0 === 0 ? text.auto() : `${params.targetF0} Hz`);
-  for (const [id, v, lo, hi] of [
-    ["#pitch", params.pitch, -1, 1],
-    ["#timbre", params.timbre, -1, 1],
-    ["#strength", params.strength * 100, 0, 100],
-    ["#pitch-range", params.pitchRange, 0, 1.5],
-    ["#target-f0", params.targetF0, 0, 500],
-    ["#formant-shape", params.formantShape, -1, 1],
-  ] as const) {
-    const el = $<HTMLInputElement>(id);
-    el.style.setProperty("--fill", `${((v - lo) / (hi - lo)) * 100}%`);
-    el.value = String(v);
-  }
-}
-
-function reflectParams() {
-  reflectReadouts();
-  reflectSpeechMode();
-  $("#bypass").setAttribute("aria-pressed", String(params.bypass));
-  $("#bypass").textContent = params.bypass ? text.bypassing() : text.bypass();
-  syncEqInputs();
-}
-
-// ── EQ ─────────────────────────────────────────────────────────
-function renderEq() {
-  const box = $("#eq-bands");
-  box.innerHTML = "";
-  state.eqFreqs.forEach((f, i) => {
-    const band = document.createElement("div");
-    band.className = "eq-band";
-    band.innerHTML = `
-      <span class="gain" id="eq-g${i}">0</span>
-      <input type="range" min="-12" max="12" step="0.5" value="0" data-i="${i}" orient="vertical" />
-      <span class="freq">${f >= 1000 ? `${f / 1000}k` : f}</span>`;
-    box.appendChild(band);
-  });
-  box.querySelectorAll("input").forEach((el) => {
-    el.addEventListener("input", () => {
-      const i = +(el as HTMLInputElement).dataset.i!;
-      const v = +(el as HTMLInputElement).value;
-      (eqStage === "pre" ? params.eqPre : params.eqPost)[i] = v;
-      $(`#eq-g${i}`).textContent = v ? v.toFixed(1) : "0";
-      (el as HTMLInputElement).classList.toggle("hot", v !== 0);
-      scheduleSend();
-    });
-  });
-  $("#eq-stage").querySelectorAll("button").forEach((b) => {
-    b.addEventListener("click", () => {
-      eqStage = b.dataset.stage as "pre" | "post";
-      $("#eq-stage")
-        .querySelectorAll("button")
-        .forEach((x) => x.classList.toggle("on", x === b));
-      syncEqInputs();
-    });
-  });
-  $("#eq-flat").onclick = () => {
-    (eqStage === "pre" ? params.eqPre : params.eqPost).fill(0);
-    syncEqInputs();
-    scheduleSend();
-  };
-}
-
-function syncEqInputs() {
-  const gains = eqStage === "pre" ? params.eqPre : params.eqPost;
-  document.querySelectorAll<HTMLInputElement>(".eq-band input").forEach((el) => {
-    const i = +el.dataset.i!;
-    el.value = String(gains[i]);
-    el.classList.toggle("hot", gains[i] !== 0);
-    $(`#eq-g${i}`).textContent = gains[i] ? gains[i].toFixed(1) : "0";
-  });
-}
-
-// ── live monitor ───────────────────────────────────────────────
-let outLevel = 0;
-const scopeBuf = new Float32Array(4800);
-
-// The supervisor owns the session's devices and the generation guard:
-// the generation invalidates IPC results still in flight across a
-// stop→restart (a stale reply, including a timed-out call resolving
-// late, can never land on the new session's node), and a session's
-// ctx/stream/node are committed only once its whole start chain has
-// succeeded — see MonitorSupervisor in monitor-queue.ts.
-const monitor = new MonitorSupervisor();
-const MAX_BACKLOG = 8; // queued + in-flight blocks before drop-oldest
-const IPC_TIMEOUT_MS = 1800; // ≫ engine latency (~110ms): one hung processChunk must never stall the queue
-
-interface RtStats {
-  underruns: number;
-  overruns: number;
-  bufferedMs: number;
-}
-let lastStats: RtStats = { underruns: 0, overruns: 0, bufferedMs: 0 };
-
-function showRtStats(s?: RtStats) {
-  const sender = monitor.session?.sender;
-  if (!sender) return; // stopped (or strays from a dead generation)
-  if (s) lastStats = s;
-  const el = $("#rt-stats");
-  el.hidden = false;
-  // end-to-end queue delay ≈ blocks waiting on the send side + the
-  // worklet's play-side ring
-  const queueMs = sender.queueMs + lastStats.bufferedMs;
-  el.title = text.rtTip();
-  el.textContent = text.rtStats(String(lastStats.bufferedMs), String(queueMs), String(lastStats.underruns), String(sender.droppedBlocks), String(lastStats.overruns), String(sender.ipcTimeouts), String(sender.resyncs));
-}
-
-// One start attempt's async chain: every device is LOCAL to `res`
-// until MonitorSupervisor commits it — a failed or superseded attempt
-// releases only what it acquired, never another session's devices.
-async function setupMonitor(
-  res: MonitorResources,
-  streamBase: number,
-  isLive: () => boolean,
-): Promise<void> {
-  const virtual = $<HTMLSelectElement>("#route").value === "virtual";
-  if (virtual) {
-    try { await Morpher.startVirtualMic(streamBase); }
-    catch { throw new Error("voicemorph: route unavailable"); }
-    res.releaseOutput = () => { void Morpher.stopVirtualMic(streamBase).catch(console.error); };
-    if (!isLive()) return;
-  }
-  const ctx = new AudioContext({ sampleRate: 48000, latencyHint: "interactive" });
-  res.ctx = ctx;
-  await ctx.audioWorklet.addModule(workletUrl);
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: {
-      channelCount: 1,
-      echoCancellation: false,
-      noiseSuppression: false,
-      autoGainControl: false,
-    },
-  });
-  res.stream = stream;
-  if (virtual && stream.getAudioTracks().some((track) => /BlackHole/i.test(track.label))) {
-    throw new Error(text.routeFeedback());
-  }
-  const src = ctx.createMediaStreamSource(stream);
-  const node = new AudioWorkletNode(ctx, "duplex", { outputChannelCount: [1] });
-  res.node = node;
-  lastStats = { underruns: 0, overruns: 0, bufferedMs: 0 };
-  // serialize IPC through an explicit pending FIFO drained one call at a
-  // time; every block rides (streamID, seq) — past the bound the OLDEST
-  // unsent block is dropped (fresh speech over stale audio; the Go side
-  // counts the seq hole), and an IPC timeout or a stale rejection resyncs
-  // the sender onto a fresh stream ID instead of feeding a stream whose
-  // tail may already have consumed the abandoned block.
-  const sender = new ChunkSender(
-    {
-      isLive,
-      send: async (streamID, seq, block) => {
-        try {
-          return await bridge.processChunk(streamID, seq, f32ToB64(block));
-        } catch (err) {
-          // Go refused the (stream, seq) pair: translate the protocol
-          // rejection into the sender's resync signal; anything else is
-          // an ordinary IPC failure (drop the block, keep the stream).
-          if (isCallError(err) && err.message.startsWith("voicemorph: stale")) {
-            return STALE;
-          }
-          if (virtual && isLive() && isCallError(err) && err.message.startsWith("voicemorph: virtual output")) {
-            stopMonitor();
-            showMicStatus("routeFailed");
-          }
-          throw err;
-        }
-      },
-      onOutput: (outB64) => {
-        const out = b64ToF32(outB64);
-        outLevel = rms(out);
-        if (!virtual) node.port.postMessage(out, [out.buffer]);
-      },
-      onCounts: () => showRtStats(),
-    },
-    MAX_BACKLOG,
-    IPC_TIMEOUT_MS,
-    streamBase,
-  );
-  res.sender = sender;
-  node.port.onmessage = (e) => {
-    if (e.data.stats) {
-      showRtStats(e.data.stats as RtStats);
-      return;
-    }
-    const block: Float32Array = e.data.in;
-    if (!block) return;
-    feedScope(block);
-    sender.push(block);
-    showRtStats();
-  };
-  src.connect(node);
-  node.connect(ctx.destination);
-}
-
-function stopMonitor() {
-  files?.monitoring(false);
-  monitor.stop(); // bumps the generation: queued + in-flight work dies
-  $<HTMLSelectElement>("#route").disabled = false;
-  $("#monitor").textContent = text.monitorStart();
-  $("#monitor").classList.remove("live");
-  $("#rt-stats").hidden = true;
-}
-
-function bindMonitor() {
-  const route = $<HTMLSelectElement>("#route");
-  $("#routing").hidden = !inApp || !state.platform.startsWith("darwin/");
-  route.onchange = () => { $("#route-guide").hidden = route.value !== "virtual"; };
-  $("#blackhole-guide").onclick = () => { void Morpher.blackHoleGuide().catch(console.error); };
-  window.addEventListener("pagehide", stopMonitor);
-  $("#monitor").addEventListener("click", async () => {
-    if (monitor.running || monitor.pending) {
-      // running → stop; pending → cancel the in-flight start (its
-      // attempt resolves "stale" and releases its own devices)
-      stopMonitor();
-      showMicStatus("off");
-      return;
-    }
-    try {
-      files?.monitoring(true);
-      route.disabled = true;
-      $("#monitor").textContent = text.monitorStarting(); // click again to cancel
-      const r = await monitor.start({
-        resetStream: () => bridge.resetStream(),
-        setup: setupMonitor,
-      });
-      // busy = a start is already in flight (double click);
-      // stale = stop() raced in mid-setup and the attempt released itself
-      if (r !== "started") {
-        $("#monitor").textContent = text.monitorStart();
-        return;
-      }
-      $("#monitor").textContent = text.monitorStop();
-      $("#monitor").classList.add("live");
-      showMicStatus(route.value === "virtual" ? "virtual" : inApp ? "on" : "mock");
-      showRtStats();
-    } catch (err) {
-      files?.monitoring(false);
-      route.disabled = false;
-      $("#monitor").textContent = text.monitorStart();
-      showMicStatus((err as Error).message === "voicemorph: route unavailable" ? "routeFailed" : "error", (err as Error).message);
-    }
-  });
-}
-
-// ── scope ──────────────────────────────────────────────────────
-function feedScope(block: Float32Array) {
-  scopeBuf.copyWithin(0, block.length);
-  scopeBuf.set(block.subarray(0, Math.min(block.length, scopeBuf.length)), scopeBuf.length - Math.min(block.length, scopeBuf.length));
-}
-
-function drawScope() {
-  const cv = $<HTMLCanvasElement>("#scope");
-  const g = cv.getContext("2d")!;
-  const draw = () => {
-    const w = (cv.width = cv.clientWidth);
-    const h = cv.height;
-    g.clearRect(0, 0, w, h);
-    g.strokeStyle = "#d97757";
-    g.lineWidth = 1.4;
-    g.beginPath();
-    for (let x = 0; x < w; x++) {
-      const i = Math.floor((x / w) * scopeBuf.length);
-      const y = h / 2 - scopeBuf[i]! * h * 0.46;
-      x === 0 ? g.moveTo(x, y) : g.lineTo(x, y);
-    }
-    g.stroke();
-    // meters
-    $("#meter-in").style.width = `${Math.min(100, rms(scopeBuf) * 400)}%`;
-    $("#meter-out").style.width = `${Math.min(100, outLevel * 400)}%`;
-    requestAnimationFrame(draw);
-  };
-  draw();
-}
-
-void init();

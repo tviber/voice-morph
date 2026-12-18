@@ -80,6 +80,7 @@ func TestParseParamsValidation(t *testing.T) {
 }
 
 func TestRunWritesReportWAVAndBlindOutputs(t *testing.T) {
+	installTestVoices(t)
 	dir := t.TempDir()
 	inPath := filepath.Join(dir, "in.wav")
 	x := make([]float32, 48000/4)
@@ -91,7 +92,7 @@ func TestRunWritesReportWAVAndBlindOutputs(t *testing.T) {
 	}
 	report := filepath.Join(dir, "report.json")
 	blind := filepath.Join(dir, "blind.html")
-	rep, err := Run(Options{InputPath: inPath, PresetID: "woman,natural-woman", OutDir: filepath.Join(dir, "wav"),
+	rep, err := Run(Options{InputPath: inPath, PresetID: "child,natural-woman", OutDir: filepath.Join(dir, "wav"),
 		ReportPath: report, BlindPath: blind, FrameSize: 3072, Hop: 512})
 	if err != nil {
 		t.Fatal(err)
@@ -342,7 +343,7 @@ func TestRunRejectsBadOptionsBeforeWriting(t *testing.T) {
 		{"confidence over 1", "min confidence", Options{MinConfidence: 1.5}},
 		{"confidence NaN", "min confidence", Options{MinConfidence: math.NaN()}},
 		{"blind extension", "blind output must be", Options{BlindPath: filepath.Join(dir, "out", "blind.txt")}},
-		{"duplicate preset", "duplicate preset", Options{PresetID: "woman,woman"}},
+		{"duplicate preset", "duplicate preset", Options{PresetID: "child,child"}},
 		{"empty preset list", "no preset IDs", Options{PresetID: " , "}},
 		{"missing params", "read params", Options{ParamsPath: filepath.Join(dir, "missing.json")}},
 		{"missing reference", "read WAV", Options{ReferencePath: filepath.Join(dir, "missing.wav")}},
@@ -360,7 +361,7 @@ func TestRunRejectsBadOptionsBeforeWriting(t *testing.T) {
 
 func TestRunRefusesToOverwriteSource(t *testing.T) {
 	dir := t.TempDir()
-	in := filepath.Join(dir, "woman.wav")
+	in := filepath.Join(dir, "child.wav")
 	x := make([]float32, 4800)
 	for i := range x {
 		x[i] = float32(0.2 * math.Sin(2*math.Pi*200*float64(i)/48000))
@@ -373,8 +374,8 @@ func TestRunRefusesToOverwriteSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, o := range map[string]Options{
-		"render": {PresetID: "woman", OutDir: dir},
-		"report": {PresetID: "normal", ReportPath: in},
+		"render": {PresetID: "child", OutDir: dir},
+		"report": {PresetID: "child", ReportPath: in},
 	} {
 		o.InputPath = in
 		if _, err := Run(o); err == nil || !strings.Contains(err.Error(), "overwrite") {
@@ -390,9 +391,10 @@ func TestRunRefusesToOverwriteSource(t *testing.T) {
 // recording yield bit-identical WAVs and equal statistics; only timing
 // fields (renderMs, totalMs, rtf, generatedAt) may differ.
 func TestRunIsReproducibleOnRealSpeech(t *testing.T) {
+	installTestVoices(t)
 	const in = "../testdata/cmu-arctic-slt-a0003.wav"
 	run := func() InputReport {
-		rep, err := Run(Options{InputPath: in, PresetID: "normal,woman,natural-woman", OutDir: t.TempDir()})
+		rep, err := Run(Options{InputPath: in, PresetID: "normal,child,natural-woman", OutDir: t.TempDir()})
 		if err != nil {
 			t.Fatal(err)
 		}

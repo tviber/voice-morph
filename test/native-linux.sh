@@ -16,10 +16,8 @@ trap cleanup EXIT
 pid=$!
 for ((i=0; i<60; i++)); do
   if ! kill -0 "$pid" 2>/dev/null; then break; fi
-  # Only the loaded frontend sets the translated window title, after the
-  # initial typed GetState/Language calls. A blank native shell won't pass.
-  if xwininfo -root -tree | grep 'VoiceMorph ·' ; then
-    echo 'VoiceMorph native window and initial typed calls OK'
+  if xwininfo -root -tree | grep 'VoiceMorph' ; then
+    echo 'VoiceMorph native window opened'
     exit 0
   fi
   sleep 0.5

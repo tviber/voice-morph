@@ -4,101 +4,25 @@ import { bind, type Channel } from "mygo-runtime";
 
 // ---- Types ----
 
-/** FileResult is the outcome of morphing a whole clip. */
+/** FileResult describes the source and rendered audio. */
 export interface FileResult {
-  /** input duration */
   seconds: number;
-  /** input sample rate */
   inHz: number;
-  /** output sample rate */
   outHz: number;
-  /** DSP wall time, ms */
   elapsed: number;
-}
-
-export interface Params {
-  pitch: number;
-  timbre: number;
-  strength: number;
-  gain: number;
-  bypass: boolean;
-  eqPre: number[];
-  eqPost: number[];
-  speech: boolean;
-  pitchRange: number;
-  targetF0: number;
-  formantShape: number;
-}
-
-export interface Preset {
-  id: string;
-  name: string;
-  nameZh: string;
-  hint: string;
-  experimental?: boolean;
-  params: Params;
-}
-
-/** State is everything the UI needs on load. */
-export interface State {
-  params: Params;
-  presets: Preset[];
-  eqFreqs: number[];
-  sampleRate: number;
-  latencyMs: number;
-  platform: string;
 }
 
 // ---- Services ----
 
-/** Morpher is the bound service: the page calls these methods. */
+/** Morpher exposes offline file processing to the desktop interface. */
 export const Morpher = {
-  blackHoleGuide: bind<[], void>("Morpher.BlackHoleGuide", () => []),
-  /** GetParams returns the current morph parameters. */
-  getParams: bind<[], Params>("Morpher.GetParams", () => []),
-  /** GetState returns params, presets and constants for the UI. */
-  getState: bind<[], State>("Morpher.GetState", () => []),
-  /** Language is the current app language, matched against its catalogs. */
-  language: bind<[], string>("Morpher.Language", () => []),
+  /** CancelProcessing requests cancellation of the current file job. */
+  cancelProcessing: bind<[string], void>("Morpher.CancelProcessing", (jobID: string) => [jobID]),
   /**
-   * ProcessChunk morphs one realtime block: base64 little-endian float32
-   * mono at 48 kHz in, same format out.
-   *
-   * Protocol: every chunk carries its (streamID, seq) and the protocol
-   * decides each call's fate under mu, atomically with the DSP work, so a
-   * reordered or late call can never mutate stream state out of turn:
-   *
-   * 	streamID <  curStream              → stale: rejected, zero mutation
-   * 	streamID == curStream, seq ≤ lastSeq → stale: rejected, zero mutation
-   * 	streamID >  curStream              → new stream adopted: DSP state is
-   * 	                                     rebuilt (the previous stream died
-   * 	                                     ≥ a timeout behind; replaying its
-   * 	                                     alignment would echo stale audio)
-   * 	seq > lastSeq                      → processed, lastSeq = seq; a jump
-   * 	                                     leaves a content hole equivalent
-   * 	                                     to the client's drop-oldest policy
-   * 	                                     and is counted in seqGaps
+   * NeuralAvailable reports whether a local Seed-VC installation is configured.
+   * It does not load models or verify Python dependencies.
    */
-  processChunk: bind<[number, number, string], string>("Morpher.ProcessChunk", (streamID: number, seq: number, pcm: string) => [streamID, seq, pcm]),
-  /** ProcessFile morphs a whole WAV clip offline and returns a 48 kHz WAV. */
-  processFile: bind<[string, Params, Channel<string>], FileResult>("Morpher.ProcessFile", (wavB64: string, params: Params, chunks: Channel<string>) => [wavB64, params, chunks]),
-  /**
-   * ResetStream begins a monitor epoch: the engine's streaming state is
-   * rebuilt and the returned base defines the stream IDs the monitor's
-   * chunks carry (base + the sender's resync index; epochs are spaced by
-   * streamSpan). From this point on every chunk on an earlier stream is
-   * stale and rejected — calls still in flight from a previous monitor can
-   * no longer mutate state, before the new stream's first block arrives.
-   */
-  resetStream: bind<[], number>("Morpher.ResetStream", () => []),
-  /** SetLanguage keeps the user's choice across launches. */
-  setLanguage: bind<[string], string>("Morpher.SetLanguage", (tag: string) => [tag]),
-  /** SetParams applies a new parameter set. */
-  setParams: bind<[Params], void>("Morpher.SetParams", (p: Params) => [p]),
-  /**
-   * StartVirtualMic targets a specific monitor epoch. A delayed setup from a
-   * canceled session cannot claim the new session's device.
-   */
-  startVirtualMic: bind<[number], void>("Morpher.StartVirtualMic", (epoch: number) => [epoch]),
-  stopVirtualMic: bind<[number], void>("Morpher.StopVirtualMic", (epoch: number) => [epoch]),
+  neuralAvailable: bind<[], boolean>("Morpher.NeuralAvailable", () => []),
+  /** ProcessPresetFile renders a fixed voice or runs local neural conversion. */
+  processPresetFile: bind<[string, string, string, string, Channel<string>], FileResult>("Morpher.ProcessPresetFile", (jobID: string, source: string, reference: string, mode: string, chunks: Channel<string>) => [jobID, source, reference, mode, chunks]),
 } as const;

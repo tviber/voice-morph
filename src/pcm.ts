@@ -1,11 +1,3 @@
-export function f32ToB64(x: Float32Array): string {
-  const bytes = new Uint8Array(x.buffer, x.byteOffset, x.byteLength);
-  return b64Encode(bytes);
-}
-export function b64ToF32(s: string): Float32Array {
-  const b = b64ToBytes(s);
-  return new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4);
-}
 export function b64Encode(b: Uint8Array): string {
   let s = "";
   for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192));
@@ -16,11 +8,6 @@ export function b64ToBytes(s: string): Uint8Array {
   const b = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
   return b;
-}
-export function rms(x: Float32Array): number {
-  let e = 0;
-  for (const v of x) e += v * v;
-  return Math.sqrt(e / x.length);
 }
 export function encodeWav16(samples: Float32Array, sr: number): Uint8Array {
   const n = samples.length;

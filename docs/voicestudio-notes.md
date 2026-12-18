@@ -1,3 +1,5 @@
+> 历史设计笔记。当前界面仅保留本地文件处理，详见 README。
+
 # VoiceStudio 给 VoiceMorph 的启发
 
 参考：[VoiceStudio 功能与本地运行说明](https://github.com/debpalash/VoiceStudio#what-you-can-do)。

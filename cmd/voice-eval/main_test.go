@@ -54,7 +54,7 @@ func TestCLIErrors(t *testing.T) {
 		{"missing input", 1, "read WAV", []string{"-in", filepath.Join(dir, "missing.wav")}},
 		{"undecodable input", 1, "decode WAV", []string{"-in", bad}},
 		{"unknown preset", 1, `unknown preset "nope"`, []string{"-in", sample, "-preset", "nope"}},
-		{"params with preset", 1, "cannot be combined", []string{"-in", sample, "-params", params, "-preset", "woman"}},
+		{"params with preset", 1, "cannot be combined", []string{"-in", sample, "-params", params, "-preset", "child"}},
 		{"bad blind extension", 1, "blind output must be", []string{"-in", sample, "-blind", filepath.Join(dir, "b.txt")}},
 		{"bad confidence", 1, "min confidence", []string{"-in", sample, "-min-confidence", "2"}},
 	} {
@@ -95,7 +95,7 @@ func TestCLIEndToEndReproducible(t *testing.T) {
 	runOnce := func() (summary, evaluation.InputReport) {
 		dir := t.TempDir()
 		report := filepath.Join(dir, "report.json")
-		code, stdout, stderr := runCLI("-in", sample, "-preset", "woman,natural-woman",
+		code, stdout, stderr := runCLI("-in", sample, "-preset", "child",
 			"-report", report, "-blind", filepath.Join(dir, "index.html"))
 		if code != 0 {
 			t.Fatalf("exit %d: %s", code, stderr)
@@ -112,7 +112,7 @@ func TestCLIEndToEndReproducible(t *testing.T) {
 		if err := json.Unmarshal(b, &rep); err != nil {
 			t.Fatal(err)
 		}
-		if s.Outputs != 2 || len(rep.Outputs) != 2 || s.Report != report || !reflect.DeepEqual(s.Input, rep.Input) {
+		if s.Outputs != 1 || len(rep.Outputs) != 1 || s.Report != report || !reflect.DeepEqual(s.Input, rep.Input) {
 			t.Fatalf("summary %+v does not match report %+v", s, rep.Input)
 		}
 		for _, o := range rep.Outputs {
